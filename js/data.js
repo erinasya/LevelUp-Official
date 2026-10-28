@@ -389,7 +389,6 @@
             id: 'user-demo',
             name: 'Karina',
             email: 'user@levelup.id',
-            password: 'user123',
             role: 'user',
             goal: 'Build a habit of learning and critical thinking',
             interests: ['learning'],
@@ -400,7 +399,6 @@
             id: 'admin-demo',
             name: 'LevelUp Admin',
             email: 'admin@levelup.id',
-            password: 'admin123',
             role: 'admin',
             avatar: 'A'
         }
@@ -668,15 +666,20 @@
     }
 
 
-    const updatedUsers = LS.get('users', []).map(user =>
-    user.id === 'user-demo'
-        ? {
-            ...user,
-            name: 'Karina',
-            avatar: 'assets/images/avatars/karina.jpg'
-        }
-        : user
-);
+    const updatedUsers = LS.get('users', []).map(user => {
+        const safeUser = { ...user };
+        delete safeUser.password;
+        delete safeUser.password_hash;
+        delete safeUser.passwordHash;
+
+        return safeUser.id === 'user-demo'
+            ? {
+                ...safeUser,
+                name: 'Karina',
+                avatar: 'assets/images/avatars/karina.jpg'
+            }
+            : safeUser;
+    });
 
 LS.set('users', updatedUsers);
 

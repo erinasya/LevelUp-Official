@@ -1,67 +1,78 @@
-
-document.addEventListener('DOMContentLoaded', () => {
-    const q = document.getElementById('history-search'),
-        decision = document.getElementById('history-decision'),
-        tbody = document.getElementById('history-table'),
-        empty = document.getElementById('history-empty');
+document.addEventListener('DOMContentLoaded', async () => {
+    const search = document.getElementById('history-search');
+    const decisionFilter = document.getElementById('history-decision');
+    const tbody = document.getElementById('history-table');
+    const empty = document.getElementById('history-empty');
+    let history = [];
 
     function render() {
-        const all = LevelUpData.getReviewHistory();
-
-        document.getElementById('history-total').textContent = all.length;
-
-        document.getElementById('history-approved').textContent =
-            all.filter(h => h.decision === 'approved').length;
-
-        document.getElementById('history-rejected').textContent =
-            all.filter(h => h.decision === 'rejected').length;
-
-        let list = all.filter(h => {
-            const user = LevelUpData.getUsers().find(u => u.id === h.userId),
-                c = LevelUpData.challengeById(h.challengeId);
-
-            return `${h.submissionId} ${user?.name || ''} ${c?.title || ''} ${h.reason}`
+        let list = history.filter(item =>
+            `${item.submissionId} ${item.userName} ${item.challengeTitle} ${item.reviewerName} ${item.reason}`
                 .toLowerCase()
-                .includes(q.value.toLowerCase());
-        });
-
-        if (decision.value !== 'all') {
-            list = list.filter(h => h.decision === decision.value);
+                .includes(search.value.trim().toLowerCase())
+        );
+        if (decisionFilter.value !== 'all') {
+            list = list.filter(item => item.decision === decisionFilter.value);
         }
 
-        tbody.innerHTML = list.map(h => {
-            const u = LevelUpData.getUsers().find(x => x.id === h.userId),
-                c = LevelUpData.challengeById(h.challengeId),
-                r = LevelUpData.getUsers().find(x => x.id === h.reviewerId);
+        document.getElementById('history-total').textContent = history.length;
+        document.getElementById('history-approved').textContent =
+            history.filter(item => item.decision === 'approved').length;
+        document.getElementById('history-rejected').textContent =
+            history.filter(item => item.decision === 'rejected').length;
 
-            return `
-                <tr>
-                    <td>${LevelUpUI.formatDate(h.at)}</td>
-                    <td>
-                        <a class="link" href="submission-detail.html?id=${h.submissionId}">
-                            ${h.submissionId.slice(-8)}
-                        </a>
-                    </td>
-                    <td>${u?.name || 'User'}</td>
-                    <td>${c?.title || 'Challenge'}</td>
-                    <td>${r?.name || 'Admin'}</td>
-                    <td>${LevelUpUI.statusBadge(h.decision)}</td>
-                    <td>${LevelUpUI.escapeHTML(h.reason)}</td>
-                </tr>
-            `;
-        }).join('');
+        tbody.innerHTML = list.map(item => `
+            <tr>
+                <td>${LevelUpUI.formatDate(item.at)}</td>
+                <td>
+                    <a class="link" href="submission-detail.html?id=${encodeURIComponent(item.submissionId)}">
+                        ${LevelUpUI.escapeHTML(item.submissionId.slice(-8))}
+                    </a>
+                </td>
+                <td>${LevelUpUI.escapeHTML(item.userName)}</td>
+                <td>${LevelUpUI.escapeHTML(item.challengeTitle)}</td>
+                <td>${LevelUpUI.escapeHTML(item.reviewerName)}</td>
+                <td>${LevelUpUI.statusBadge(item.decision)}</td>
+                <td>${LevelUpUI.escapeHTML(item.reason)}</td>
+            </tr>
+        `).join('');
 
         empty.classList.toggle('hidden', list.length > 0);
-
         if (!list.length) {
             empty.innerHTML = LevelUpUI.emptyState(
-                'No history yet',
-                'Decisions made during submission reviews will appear here.'
+                'No history found',
+                'No decisions match these filters.'
             );
         }
     }
 
-    [q, decision].forEach(e => e.addEventListener('input', render));
+    [search, decisionFilter].forEach(element =>
+        element.addEventListener('input', render)
+    );
+    empty.innerHTML = LevelUpUI.emptyState(
+        'Loading review history',
+        'Retrieving decisions from MySQL.'
+    );
+    empty.classList.remove('hidden');
 
-    render();
+    try {
+        const response = await fetch('../api/admin/reviews.php?view=history', {
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' }
+        });
+        const result = await response.json();
+        if (!response.ok || result.ok !== true || !Array.isArray(result.history)) {
+            throw new Error(result.message || 'Could not load review history.');
+        }
+        history = result.history;
+        render();
+    } catch (error) {
+        console.error('Could not load review history:', error);
+        tbody.innerHTML = '';
+        empty.innerHTML = LevelUpUI.emptyState(
+            'Review history unavailable',
+            error.message || 'Could not retrieve review history.'
+        );
+        empty.classList.remove('hidden');
+    }
 });

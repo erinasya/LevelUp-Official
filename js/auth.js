@@ -4,93 +4,126 @@
     }
 
     function currentSession() {
-        return LS.get('session', null);
-    }
+        const session = LS.get('session', null);
 
-    function login(email, password) {
-        const account = LevelUpData.getUsers().find(
-            u =>
-                u.email.toLowerCase() === email.trim().toLowerCase() &&
-                u.password === password
-        );
-
-        if (!account) {
-            return {
-                ok: false,
-                message: 'Email or password does not match.'
-            };
+        if (!session || typeof session !== 'object') {
+            return null;
         }
 
+        return {
+            userId: session.userId,
+            name: session.name,
+            email: session.email,
+            role: session.role,
+            loginAt: session.loginAt
+        };
+    }
+
+    function setSession(user) {
         const session = {
-            userId: account.id,
-            name: account.name,
-            email: account.email,
-            role: account.role,
+            userId: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
             loginAt: new Date().toISOString()
         };
 
         LS.set('session', session);
 
-        if (account.role === 'user') {
+        if (user.role === 'user') {
             LS.set(
                 'profile',
                 Object.assign(
                     {},
                     LS.get('profile', {}),
                     {
-                        name: account.name,
-                        email: account.email,
-                        goal: account.goal || ''
+                        name: user.name,
+                        email: user.email
                     }
                 )
             );
         }
 
-        return {
-            ok: true,
-            session
-        };
+        return session;
     }
 
-    function logout() {
-        LS.remove('session');
-        location.href = rootPrefix() + 'index.html';
+    async function logout() {
+        try {
+            const response = await fetch(
+                rootPrefix() + 'api/auth/logout.php',
+                {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' }
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error(`Logout API returned HTTP ${response.status}.`);
+            }
+        } catch (error) {
+            console.error('Could not end the server session:', error);
+        } finally {
+            LS.remove('session');
+            location.href = rootPrefix() + 'index.html';
+        }
     }
 
-    function guard() {
+    async function guard() {
         const body = document.body;
 
         if (!body.dataset.requireRole) {
             return;
         }
 
-        const session = currentSession();
         const expected = body.dataset.requireRole;
+        const loginUrl = rootPrefix() + 'index.html?next=' +
+            encodeURIComponent(location.pathname.split('/').pop());
 
-        if (!session) {
-            location.replace(
-                rootPrefix() +
-                'index.html?next=' +
-                encodeURIComponent(location.pathname.split('/').pop())
+        try {
+            const response = await fetch(
+                rootPrefix() + 'api/auth/session.php',
+                {
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' }
+                }
             );
+            const result = await response.json();
 
-            return;
-        }
+            if (
+                !response.ok ||
+                result.ok !== true ||
+                result.authenticated !== true ||
+                !result.user ||
+                !['user', 'admin'].includes(result.user.role)
+            ) {
+                LS.remove('session');
+                location.replace(loginUrl);
+                return;
+            }
 
-        if (session.role !== expected) {
+            const session = setSession(result.user);
+
+            if (session.role === expected) {
+                return;
+            }
+
             location.replace(
                 rootPrefix() +
                 (session.role === 'admin'
                     ? 'admin/dashboard.html'
                     : 'dashboard.html')
             );
-
+        } catch (error) {
+            console.error('Could not verify the PHP session:', error);
+            LS.remove('session');
+            location.replace(loginUrl);
             return;
         }
     }
 
     window.LevelUpAuth = {
-        login,
+        setSession,
         logout,
         currentSession,
         guard,

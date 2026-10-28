@@ -4,17 +4,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const empty = document.getElementById('progress-empty');
     const search = document.getElementById('progress-search');
     const filter = document.getElementById('progress-filter');
+    let enrollments = null;
+    let submissions = null;
 
     function render() {
         const user = s.userId;
 
-        const ens = LevelUpData.getEnrollments().filter(
-            e => e.userId === user
-        );
+        const ens = enrollments;
 
-        const subs = LevelUpData.getSubmissions().filter(
-            x => x.userId === user
-        );
+        const subs = submissions;
 
         // --- 1. ACTIVE DATA ---
         const activeEnrollments = ens.filter(e => e.status === 'in-progress');
@@ -229,5 +227,88 @@ document.addEventListener('DOMContentLoaded', () => {
     search.addEventListener('input', render);
     filter.addEventListener('change', render);
 
-    render();
+    function showLoading() {
+        empty.innerHTML = LevelUpUI.emptyState(
+            'Loading progress',
+            'Retrieving your saved challenge progress.'
+        );
+        empty.classList.remove('hidden');
+    }
+
+    async function loadProgress() {
+        showLoading();
+        listEl.innerHTML = '';
+
+        try {
+            const [enrollmentResponse, submissionResponse] = await Promise.all([
+                fetch('api/enrollments/index.php', {
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' }
+                }),
+                fetch('api/submissions/index.php', {
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' }
+                })
+            ]);
+            const [enrollmentResult, submissionResult] = await Promise.all([
+                enrollmentResponse.json(),
+                submissionResponse.json()
+            ]);
+
+            if (
+                !enrollmentResponse.ok ||
+                enrollmentResult.ok !== true ||
+                !Array.isArray(enrollmentResult.enrollments) ||
+                !submissionResponse.ok ||
+                submissionResult.ok !== true ||
+                !Array.isArray(submissionResult.submissions)
+            ) {
+                throw new Error(
+                    enrollmentResult.message ||
+                    submissionResult.message ||
+                    'Could not load your progress.'
+                );
+            }
+
+            enrollments = enrollmentResult.enrollments
+                .filter(enrollment => enrollment.status !== 'cancelled')
+                .map(enrollment => ({
+                    id: enrollment.id,
+                    userId: s.userId,
+                    challengeId: enrollment.challengeId,
+                    status: enrollment.status,
+                    progress: enrollment.progress,
+                    completedTasks: enrollment.completedTaskIds,
+                    joinedAt: enrollment.joinedAt,
+                    lastActivity: enrollment.lastActivity
+                }));
+            submissions = submissionResult.submissions.map(submission => ({
+                ...submission,
+                userId: s.userId
+            }));
+
+            render();
+        } catch (error) {
+            console.error('Could not load My Progress from the API:', error);
+            listEl.innerHTML = '';
+            empty.innerHTML = LevelUpUI.emptyState(
+                'Progress unavailable',
+                error.message || 'Could not retrieve your saved challenge progress.',
+                '<button type="button" class="btn btn-primary" id="retry-progress">Try again</button>'
+            );
+            empty.classList.remove('hidden');
+        }
+    }
+
+    empty.addEventListener('click', event => {
+        if (event.target.closest('#retry-progress')) {
+            loadProgress();
+        }
+    });
+
+    document.getElementById('progress-active-count').textContent = '—';
+    document.getElementById('progress-completed-count').textContent = '—';
+    document.getElementById('progress-pending-count').textContent = '—';
+    document.getElementById('progress-rejected-count').textContent = '—';
+    loadProgress();
 });

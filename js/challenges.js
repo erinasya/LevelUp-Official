@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const pathGrid = document.getElementById('challenge-path-grid');
 
     let selectedCategory = 'all';
+    let challenges = null;
 
     function getDurationDays(challenge) {
         const days = Number(challenge.durationDays);
@@ -46,7 +47,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderChallenges() {
-        const allChallenges = LevelUpData.getChallenges().filter(
+        if (!challenges) {
+            return;
+        }
+
+        const allChallenges = challenges.filter(
             challenge => challenge.status === 'active'
         );
 
@@ -213,6 +218,66 @@ document.addEventListener('DOMContentLoaded', () => {
         renderChallenges();
     }
 
+    async function loadChallenges() {
+        challengeCount.textContent = 'Loading challenges...';
+        challengeEmpty.innerHTML = LevelUpUI.emptyState(
+            'Loading challenges',
+            'Fetching the latest challenge catalogue.'
+        );
+        challengeEmpty.classList.remove('hidden');
+
+        try {
+            const response = await fetch('api/challenges/list.php');
+
+            if (!response.ok) {
+                throw new Error(`Challenge API returned HTTP ${response.status}.`);
+            }
+
+            const result = await response.json();
+
+            if (result.ok !== true || !Array.isArray(result.data)) {
+                throw new Error('Challenge API returned an invalid response.');
+            }
+
+            challenges = result.data.map(challenge => ({
+                id: challenge.id,
+                title: challenge.title,
+                category: challenge.category,
+                categoryKey: challenge.category_key,
+                difficulty: challenge.difficulty,
+                duration: challenge.duration_label,
+                durationDays: challenge.duration_days,
+                minutes: challenge.estimated_minutes,
+                description: challenge.description,
+                objective: challenge.objective,
+                tasks: challenge.tasks.map(task => task.text),
+                criteria: challenge.criteria,
+                proofType: challenge.proof_type,
+                verification: challenge.verification_method,
+                xp: challenge.xp_reward,
+                pathId: challenge.path_id,
+                stage: challenge.stage_number,
+                prerequisite: challenge.prerequisite_challenge_id,
+                status: challenge.status,
+                icon: challenge.icon,
+                art: challenge.art_path,
+                featured: challenge.is_featured
+            }));
+
+            challengeEmpty.classList.add('hidden');
+            renderChallenges();
+        } catch (error) {
+            console.error('Could not load challenges from the API:', error);
+            challengeCount.textContent = 'Challenges unavailable';
+            challengeGrid.innerHTML = '';
+            challengeEmpty.innerHTML = LevelUpUI.emptyState(
+                'Unable to load challenges',
+                'The challenge catalogue could not be loaded. Please try again later.'
+            );
+            challengeEmpty.classList.remove('hidden');
+        }
+    }
+
     searchInput.addEventListener('input', renderChallenges);
     difficultyFilter.addEventListener('change', renderChallenges);
     durationFilter.addEventListener('change', renderChallenges);
@@ -247,6 +312,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    renderChallenges();
     renderGrowthPaths();
+    loadChallenges();
 });

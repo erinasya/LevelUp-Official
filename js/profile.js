@@ -1,93 +1,212 @@
 document.addEventListener('DOMContentLoaded', () => {
     const session = LevelUpAuth.currentSession();
     const user = LevelUpProgression.currentUser();
-    const p = LevelUpData.getProfile();
+    const profileForm = document.getElementById('profile-form');
+    const preferencesButton = document.getElementById('save-preferences');
 
-    const set = (id, v) => {
-        const e = document.getElementById(id);
+    function mergeProfile(localProfile, serverProfile) {
+        const merged = Object.assign({}, localProfile, serverProfile);
 
-        if (e) {
-            e.value = v || '';
+        ['bio', 'goal', 'skillLevel', 'availableTime'].forEach(field => {
+            if (!serverProfile[field] && localProfile[field]) {
+                merged[field] = localProfile[field];
+            }
+        });
+
+        if (
+            !serverProfile.interests.length &&
+            !serverProfile.onboardingCompleted &&
+            Array.isArray(localProfile.interests)
+        ) {
+            merged.interests = localProfile.interests;
         }
-    };
 
-    document.getElementById('profile-heading').textContent =
-        user?.name || session.name;
+        return merged;
+    }
 
-   const avatar = document.getElementById('profile-avatar');
+    function setValue(id, value) {
+        const element = document.getElementById(id);
 
-    avatar.textContent = '';
-    avatar.style.backgroundImage = "url('assets/images/avatars/karina.jpg')";
-    avatar.style.backgroundSize = 'cover';
-    avatar.style.backgroundPosition = 'center';
-    avatar.style.backgroundRepeat = 'no-repeat';
+        if (element) {
+            element.value = value || '';
+        }
+    }
 
-    document.getElementById('profile-summary').textContent =
-        session.email;
+    function savedProfileForSession() {
+        const profile = LevelUpData.getProfile() || {};
 
-    document.getElementById('profile-level').textContent =
-        'Level ' + (Math.floor(LevelUpData.getXP() / 250) + 1);
+        return profile.email?.toLowerCase() === session?.email?.toLowerCase()
+            ? profile
+            : {};
+    }
 
-    set('profile-name', p.name || session.name);
-    set('profile-email', session.email);
-    set('profile-bio', p.bio || '');
-    set('profile-goal', p.goal || '');
-    set('profile-time', p.availableTime || '20–30 minutes per day');
-
-    const prefs = LS.get('preferences', {});
-
-    document.getElementById('profile-public').checked =
-        !!prefs.publicAchievements;
-
-    document.getElementById('profile-reminders').checked =
-        prefs.reminders !== false;
-
-    document.getElementById('profile-form').addEventListener('submit', e => {
-        e.preventDefault();
-
-        const next = Object.assign({}, LevelUpData.getProfile(), {
-            name: document.getElementById('profile-name').value.trim(),
-            bio: document.getElementById('profile-bio').value.trim(),
-            goal: document.getElementById('profile-goal').value.trim(),
-            availableTime: document.getElementById('profile-time').value
-        });
-
-        LevelUpData.setProfile(next);
-
-        const users = LevelUpData.getUsers().map(u =>
-            u.id === session.userId
-                ? Object.assign({}, u, { name: next.name })
-                : u
-        );
-
-        LS.set('users', users);
-
-        const updated = Object.assign({}, session, {
-            name: next.name
-        });
-
-        LS.set('session', updated);
-
+    function renderProfile(profile) {
         document.getElementById('profile-heading').textContent =
-            next.name;
+            profile.name || user?.name || session?.name || 'LevelUp member';
 
-       const avatar = document.getElementById('profile-avatar');
-
+        const avatar = document.getElementById('profile-avatar');
         avatar.textContent = '';
         avatar.style.backgroundImage = "url('assets/images/avatars/karina.jpg')";
         avatar.style.backgroundSize = 'cover';
         avatar.style.backgroundPosition = 'center';
         avatar.style.backgroundRepeat = 'no-repeat';
 
-        LevelUpUI.toast('Profile saved successfully.');
+        document.getElementById('profile-summary').textContent =
+            profile.email || session?.email || '';
+
+        setValue('profile-name', profile.name || session?.name);
+        setValue('profile-email', profile.email || session?.email);
+        setValue('profile-bio', profile.bio);
+        setValue('profile-goal', profile.goal);
+        setValue('profile-time', profile.availableTime || '20–30 minutes per day');
+        document.getElementById('profile-public').checked =
+            !!profile.publicAchievements;
+        document.getElementById('profile-reminders').checked =
+            profile.remindersEnabled !== false;
+    }
+
+    async function requestProfile(method = 'GET', data = null) {
+        const options = {
+            method,
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' }
+        };
+
+        if (data) {
+            options.headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(data);
+        }
+
+        const response = await fetch('api/profile/profile.php', options);
+        let result;
+
+        try {
+            result = await response.json();
+        } catch (error) {
+            throw new Error('The profile service returned an invalid response.');
+        }
+
+        if (!response.ok || result.ok !== true || !result.profile) {
+            throw new Error(result.message || 'Could not load or save your profile.');
+        }
+
+        return result.profile;
+    }
+
+    async function loadProfile() {
+        try {
+            const preferences = LS.get('preferences', null);
+            const hasLegacyPreferences =
+                preferences &&
+                typeof preferences.publicAchievements === 'boolean' &&
+                typeof preferences.reminders === 'boolean';
+            const serverProfile = hasLegacyPreferences
+                ? await requestProfile('PUT', {
+                    publicAchievements: preferences.publicAchievements,
+                    remindersEnabled: preferences.reminders
+                })
+                : await requestProfile();
+            const localProfile = savedProfileForSession();
+            const profile = mergeProfile(localProfile, serverProfile);
+
+            if (hasLegacyPreferences) {
+                LS.set('preferences', {
+                    publicAchievements: serverProfile.publicAchievements,
+                    reminders: serverProfile.remindersEnabled
+                });
+            }
+
+            renderProfile(profile);
+        } catch (error) {
+            console.error('Could not load the profile from the API:', error);
+            renderProfile(savedProfileForSession());
+            LevelUpUI.toast(
+                'Could not load your saved profile from the server.',
+                'error'
+            );
+        }
+    }
+
+    async function loadProgression() {
+        try {
+            const response = await fetch('api/user/progression.php', {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' }
+            });
+            const result = await response.json();
+            if (!response.ok || result.ok !== true || !Number.isFinite(Number(result.totalXp))) {
+                throw new Error(result.message || 'Could not load your XP.');
+            }
+            document.getElementById('profile-level').textContent =
+                `Level ${Math.floor(Number(result.totalXp) / 250) + 1}`;
+        } catch (error) {
+            console.error('Could not load XP for profile:', error);
+            document.getElementById('profile-level').textContent = 'Level unavailable';
+        }
+    }
+
+    profileForm.addEventListener('submit', async event => {
+        event.preventDefault();
+
+        const submitButton = profileForm.querySelector('[type="submit"]');
+        submitButton.disabled = true;
+
+        try {
+            const savedProfile = await requestProfile('PUT', {
+                name: document.getElementById('profile-name').value.trim(),
+                bio: document.getElementById('profile-bio').value.trim(),
+                goal: document.getElementById('profile-goal').value.trim(),
+                availableTime: document.getElementById('profile-time').value
+            });
+
+            const localProfile = savedProfileForSession();
+            const profile = mergeProfile(localProfile, savedProfile);
+            LevelUpData.setProfile(profile);
+
+            if (session) {
+                LS.set('session', Object.assign({}, session, {
+                    name: savedProfile.name
+                }));
+            }
+
+            renderProfile(profile);
+            LevelUpUI.toast('Profile saved successfully.');
+        } catch (error) {
+            console.error('Could not save the profile:', error);
+            LevelUpUI.toast(error.message, 'error');
+        } finally {
+            submitButton.disabled = false;
+        }
     });
 
-    document.getElementById('save-preferences').addEventListener('click', () => {
-        LS.set('preferences', {
+    preferencesButton.addEventListener('click', async () => {
+        preferencesButton.disabled = true;
+
+        const preferences = {
             publicAchievements: document.getElementById('profile-public').checked,
-            reminders: document.getElementById('profile-reminders').checked
-        });
+            remindersEnabled: document.getElementById('profile-reminders').checked
+        };
 
-        LevelUpUI.toast('Preferences saved.');
+        try {
+            const savedProfile = await requestProfile('PUT', preferences);
+            const currentProfile = savedProfileForSession();
+            if (Object.keys(currentProfile).length) {
+                LevelUpData.setProfile(mergeProfile(currentProfile, savedProfile));
+            }
+            LS.set('preferences', {
+                publicAchievements: savedProfile.publicAchievements,
+                reminders: savedProfile.remindersEnabled
+            });
+            LevelUpUI.toast('Preferences saved.');
+        } catch (error) {
+            console.error('Could not save profile preferences:', error);
+            LevelUpUI.toast(error.message, 'error');
+        } finally {
+            preferencesButton.disabled = false;
+        }
     });
+
+    renderProfile(savedProfileForSession());
+    loadProfile();
+    loadProgression();
 });

@@ -1,4 +1,4 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     const s = LevelUpAuth.currentSession();
     const user = LevelUpProgression.currentUser();
 
@@ -8,13 +8,67 @@ document.addEventListener('DOMContentLoaded', () => {
         n.textContent = (user?.name || s.name).split(' ')[0];
     });
 
-    const en = LevelUpData.getEnrollments().filter(
-        e => e.userId === s.userId
-    );
+    let enrollmentResult;
+    let submissionResult;
+    let progressionResult;
+    try {
+        const responses = await Promise.all([
+            fetch('api/enrollments/index.php', {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' }
+            }),
+            fetch('api/submissions/index.php', {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' }
+            }),
+            fetch('api/user/progression.php', {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' }
+            })
+        ]);
+        [enrollmentResult, submissionResult, progressionResult] =
+            await Promise.all(responses.map(response => response.json()));
+        if (
+            responses.some(response => !response.ok) ||
+            enrollmentResult.ok !== true ||
+            !Array.isArray(enrollmentResult.enrollments) ||
+            submissionResult.ok !== true ||
+            !Array.isArray(submissionResult.submissions) ||
+            progressionResult.ok !== true ||
+            !Array.isArray(progressionResult.earnedAchievements) ||
+            !Number.isFinite(Number(progressionResult.totalXp))
+        ) {
+            throw new Error(
+                enrollmentResult.message ||
+                submissionResult.message ||
+                progressionResult.message ||
+                'Could not load your dashboard data.'
+            );
+        }
+    } catch (error) {
+        console.error('Could not load dashboard data from the API:', error);
+        document.getElementById('dashboard-path').innerHTML =
+            LevelUpUI.emptyState(
+                'Dashboard data unavailable',
+                error.message || 'Could not retrieve your saved progress.'
+            );
+        document.getElementById('dashboard-active').innerHTML = '';
+        document.getElementById('dashboard-recommended').innerHTML = '';
+        document.getElementById('dashboard-achievements').innerHTML = '';
+        document.querySelectorAll('[data-stat]').forEach(element => {
+            element.textContent = '—';
+        });
+        return;
+    }
 
-    const subs = LevelUpData.getSubmissions().filter(
-        x => x.userId === s.userId
-    );
+    const en = enrollmentResult.enrollments
+        .filter(enrollment => enrollment.status !== 'cancelled')
+        .map(enrollment => ({ ...enrollment, userId: s.userId }));
+    const subs = submissionResult.submissions.map(submission => ({
+        ...submission,
+        userId: s.userId
+    }));
+    const earned = progressionResult.earnedAchievements;
 
     const completed =
         en.filter(e => e.status === 'completed').length +
@@ -34,12 +88,10 @@ document.addEventListener('DOMContentLoaded', () => {
         en.filter(e => e.status === 'in-progress').length;
 
     document.querySelector('[data-stat="achievements"]').textContent =
-        LS.get('earnedAchievements', []).filter(
-            a => a.userId === s.userId
-        ).length;
+        earned.length;
 
     document.querySelector('[data-stat="xp"]').textContent =
-        LevelUpData.getXP();
+        Number(progressionResult.totalXp);
 
     const paths = LevelUpData.getPaths();
 
@@ -121,10 +173,6 @@ document.getElementById('dashboard-recommended').innerHTML =
         );
 
 
-
-    const earned = LS.get('earnedAchievements', []).filter(
-        a => a.userId === s.userId
-    );
 
     const catalog = LevelUpData.getAchievements();
     const chosen = earned.slice(-2).reverse();

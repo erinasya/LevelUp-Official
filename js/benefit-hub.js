@@ -1,9 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
-    const s = LevelUpAuth.currentSession();
-    const earned = LS.get('earnedAchievements', []).filter(
-        a => a.userId === s.userId
-    );
-    const earnedIds = earned.map(a => a.achievementId);
+document.addEventListener('DOMContentLoaded', async () => {
+    let earnedIds = [];
 
     const benefits = [
         {
@@ -78,7 +74,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 x.classList.toggle('active', x === b);
             });
 
-            render();
+            grid.innerHTML = LevelUpUI.emptyState(
+                'Loading benefits',
+                'Checking your earned achievements.'
+            );
+            try {
+                const response = await fetch('api/user/progression.php', {
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' }
+                });
+                const result = await response.json();
+                if (!response.ok || result.ok !== true || !Array.isArray(result.earnedAchievements)) {
+                    throw new Error(result.message || 'Could not load your achievements.');
+                }
+                earnedIds = result.earnedAchievements.map(item => item.achievementId);
+                render();
+            } catch (error) {
+                console.error('Could not load benefit eligibility:', error);
+                grid.innerHTML = LevelUpUI.emptyState(
+                    'Benefits unavailable',
+                    error.message || 'Could not check your earned achievements.'
+                );
+            }
         });
     });
 

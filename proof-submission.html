@@ -73,9 +73,9 @@
 
                                 <label for="proof-file" class="dropzone">
                                     <div class="drop-icon">↥</div>
-                                    <strong>Select a file or click to upload</strong>
+                                    <strong>Select a file name (optional)</strong>
                                     <p class="small">
-                                        Only the file name is saved; the file itself is not uploaded.
+                                        The selected filename is saved for reference; file contents are not uploaded or stored.
                                     </p>
                                     <span class="badge">JPG, PNG, PDF, TXT</span>
                                 </label>
@@ -124,6 +124,11 @@
                             <button class="btn btn-primary btn-block" type="submit">
                                 Submit proof ↗
                             </button>
+                            <p
+                                id="submission-eligibility-message"
+                                class="small muted mb-0"
+                                role="status"
+                            ></p>
 
                             <p class="small muted mb-0">
                                 Submitting proof does not automatically mean it is approved. Status follows the criteria and review process.
