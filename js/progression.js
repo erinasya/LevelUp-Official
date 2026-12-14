@@ -1,10 +1,259 @@
 (function () {
+    const ENROLLMENTS_API = 'index.php?page=api-enrollments';
+    const SESSION_NOTES_API = 'index.php?page=api-session-notes';
+
     function currentUser() {
         const session = LevelUpAuth.currentSession();
+        if (!session || !session.userId) return null;
 
-        return session
-            ? LevelUpData.getUsers().find(u => u.id === session.userId)
-            : null;
+        const users = (typeof LevelUpData !== 'undefined' && LevelUpData.getUsers)
+            ? LevelUpData.getUsers()
+            : [];
+
+        const matched = users.find(u => String(u.id) === String(session.userId));
+        if (matched) return matched;
+
+        return {
+            id: session.userId,
+            name: session.name || 'Adventurer',
+            email: session.email || '',
+            role: session.role || 'user'
+        };
+    }
+
+    /**
+     * Ubah format kolom snake_case dari MySQL ke format camelCase frontend
+     */
+    function normalizeDbEnrollment(row, existingLocal) {
+        let completedTasks = existingLocal?.completedTasks || [];
+
+        if (Array.isArray(row.completed_tasks)) {
+            completedTasks = row.completed_tasks;
+        } else if (typeof row.completed_tasks === 'string' && row.completed_tasks.trim()) {
+            try {
+                completedTasks = JSON.parse(row.completed_tasks);
+            } catch (err) {
+                completedTasks = existingLocal?.completedTasks || [];
+            }
+        }
+
+        const rawStatus = row.status || 'in-progress';
+        const status = rawStatus === 'active' ? 'in-progress' : rawStatus;
+
+        return {
+            id: String(row.id),
+            userId: row.user_id ?? row.userId,
+            challengeId: row.challenge_id ?? row.challengeId,
+            status,
+            progress: Number(row.progress ?? existingLocal?.progress ?? 0),
+            completedTasks,
+            joinedAt: row.joined_at || row.created_at || existingLocal?.joinedAt || new Date().toISOString(),
+            lastActivity: row.last_activity || row.updated_at || row.created_at || existingLocal?.lastActivity || new Date().toISOString()
+        };
+    }
+
+    /**
+     * Ambil daftar enrollment user yang sedang login dari MySQL lalu sinkronkan ke state frontend
+     */
+    async function syncEnrollmentsFromDB() {
+        const user = currentUser();
+        if (!user) return [];
+
+        try {
+            const res = await fetch(ENROLLMENTS_API, {
+                method: 'GET',
+                credentials: 'same-origin'
+            });
+
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+
+            const json = await res.json();
+            if (!json.success || !Array.isArray(json.data)) {
+                return LevelUpData.getEnrollments();
+            }
+
+            const existingAll = LevelUpData.getEnrollments();
+            const otherUsersEnrollments = existingAll.filter(
+                e => String(e.userId) !== String(user.id)
+            );
+            const currentLocalEnrollments = existingAll.filter(
+                e => String(e.userId) === String(user.id)
+            );
+
+            const dbMapped = json.data.map(row => {
+                const matchLocal = currentLocalEnrollments.find(
+                    e => String(e.challengeId) === String(row.challenge_id ?? row.challengeId)
+                );
+                return normalizeDbEnrollment(row, matchLocal);
+            });
+
+            const merged = otherUsersEnrollments.concat(dbMapped);
+            LevelUpData.setEnrollments(merged);
+
+            return dbMapped;
+        } catch (err) {
+            console.warn('[LevelUpProgression] Gagal sinkronisasi enrollments dari MySQL:', err);
+            return LevelUpData.getEnrollments();
+        }
+    }
+
+    /**
+     * Kirim enrollment baru ke MySQL lewat EnrollmentController
+     */
+    async function persistEnrollmentToDB(challengeId, userId) {
+        try {
+            const res = await fetch(ENROLLMENTS_API, {
+                method: 'POST',
+                credentials: 'same-origin',
+                keepalive: true,
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ challenge_id: challengeId })
+            });
+
+            const json = await res.json();
+            if (!res.ok || !json.success) {
+                throw new Error(json.message || 'Gagal menyimpan enrollment ke database');
+            }
+
+            if (json.data) {
+                const all = LevelUpData.getEnrollments();
+                const idx = all.findIndex(
+                    e => String(e.userId) === String(userId) && String(e.challengeId) === String(challengeId)
+                );
+
+                if (idx >= 0) {
+                    all[idx] = normalizeDbEnrollment(json.data, all[idx]);
+                    LevelUpData.setEnrollments(all);
+                }
+            }
+
+            return json.data;
+        } catch (err) {
+            console.error('[LevelUpProgression] Gagal simpan enrollment ke MySQL:', err);
+            return null;
+        }
+    }
+
+    /**
+     * Kirim pembaruan checklist & progress ke MySQL
+     */
+    async function persistEnrollmentUpdateToDB(challengeId, patch) {
+        try {
+            const res = await fetch(ENROLLMENTS_API, {
+                method: 'POST',
+                credentials: 'same-origin',
+                keepalive: true,
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(Object.assign({
+                    action: 'update',
+                    challenge_id: challengeId
+                }, patch))
+            });
+
+            const json = await res.json();
+            if (!res.ok || !json.success) {
+                throw new Error(json.message || 'Gagal memperbarui progress ke database');
+            }
+
+            return json.data;
+        } catch (err) {
+            console.error('[LevelUpProgression] Gagal update progress ke MySQL:', err);
+            return null;
+        }
+    }
+
+    /**
+     * Ambil catatan terbaru dari tabel session_notes di MySQL dan timpa cache lama localStorage
+     */
+    async function syncSessionNotesFromDB(challengeId = null) {
+        const user = currentUser();
+        if (!user) return [];
+
+        try {
+            const url = challengeId
+                ? `${SESSION_NOTES_API}&challenge_id=${encodeURIComponent(challengeId)}`
+                : SESSION_NOTES_API;
+
+            const res = await fetch(url, {
+                method: 'GET',
+                credentials: 'same-origin'
+            });
+            const json = await res.json();
+
+            if (!res.ok || !json.success || !Array.isArray(json.data)) {
+                return [];
+            }
+
+            // Bersihkan key milik user ini agar tidak ada sisa cache lama localStorage
+            const rawMap = LS.get('sessionNotes', {});
+            const notesMap = (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) ? rawMap : {};
+            const userPrefix = `${user.id}:`;
+
+            if (challengeId) {
+                delete notesMap[`${user.id}:${challengeId}`];
+            } else {
+                Object.keys(notesMap).forEach(k => {
+                    if (k.startsWith(userPrefix)) delete notesMap[k];
+                });
+            }
+
+            // Data dari backend sudah urut DESC (terbaru di atas), ambil entri pertama per challenge
+            const seenChallenges = new Set();
+            json.data.forEach(item => {
+                const cid = item.challengeId ?? item.challenge_id;
+                if (cid && !seenChallenges.has(String(cid))) {
+                    seenChallenges.add(String(cid));
+                    notesMap[`${user.id}:${cid}`] = item.note ?? item.content ?? '';
+                }
+            });
+
+            LS.set('sessionNotes', notesMap);
+            LS.set('sessionNotesHistory', json.data);
+
+            return json.data;
+        } catch (err) {
+            console.warn('[LevelUpProgression] Gagal sinkronisasi session_notes dari MySQL:', err);
+            return [];
+        }
+    }
+
+    /**
+     * Simpan Quick Note ke tabel session_notes di MySQL
+     */
+    async function saveSessionNoteToDB(challengeId, noteText, sessionDay = 1) {
+        const user = currentUser();
+        if (!user) return null;
+
+        const cleanText = String(noteText || '').trim();
+        if (!cleanText) return null;
+
+        const res = await fetch(SESSION_NOTES_API, {
+            method: 'POST',
+            credentials: 'same-origin',
+            keepalive: true,
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                challenge_id: challengeId,
+                note: cleanText,
+                session_day: sessionDay
+            })
+        });
+
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+            throw new Error(json.message || 'Gagal menyimpan catatan sesi ke database');
+        }
+
+        await syncSessionNotesFromDB(challengeId);
+        return json.data;
     }
 
     function enrollment(challengeId) {
@@ -27,7 +276,7 @@
         const all = LevelUpData.getEnrollments();
 
         let found = all.find(
-            e => e.userId === user.id && e.challengeId === challengeId
+            e => String(e.userId) === String(user.id) && e.challengeId === challengeId
         );
 
         if (found) return found;
@@ -35,14 +284,14 @@
         if (challenge.prerequisite) {
             const preSub = LevelUpData.getSubmissions().find(
                 s =>
-                    s.userId === user.id &&
+                    String(s.userId) === String(user.id) &&
                     s.challengeId === challenge.prerequisite &&
                     s.status === 'approved'
             );
 
             const preEnrollment = all.find(
                 e =>
-                    e.userId === user.id &&
+                    String(e.userId) === String(user.id) &&
                     e.challengeId === challenge.prerequisite &&
                     e.status === 'completed'
             );
@@ -71,6 +320,8 @@
         all.push(found);
         LevelUpData.setEnrollments(all);
 
+        persistEnrollmentToDB(challengeId, user.id);
+
         return found;
     }
 
@@ -82,7 +333,7 @@
         const arr = LevelUpData.getEnrollments();
 
         const idx = arr.findIndex(
-            e => e.userId === user.id && e.challengeId === challengeId
+            e => String(e.userId) === String(user.id) && e.challengeId === challengeId
         );
 
         if (idx < 0) return;
@@ -92,6 +343,9 @@
         });
 
         LevelUpData.setEnrollments(arr);
+
+        // Simpan pembaruan checklist & progress ke MySQL
+        persistEnrollmentUpdateToDB(challengeId, patch);
 
         return arr[idx];
     }
@@ -107,7 +361,7 @@
         if (
             !all.some(
                 a =>
-                    a.userId === user.id &&
+                    String(a.userId) === String(user.id) &&
                     a.challengeId === challenge.id
             )
         ) {
@@ -187,7 +441,7 @@
 
         const ix = en.findIndex(
             e =>
-                e.userId === sub.userId &&
+                String(e.userId) === String(sub.userId) &&
                 e.challengeId === sub.challengeId
         );
 
@@ -204,7 +458,7 @@
             c &&
             !earned.some(
                 a =>
-                    a.userId === sub.userId &&
+                    String(a.userId) === String(sub.userId) &&
                     a.challengeId === c.id
             )
         ) {
@@ -276,11 +530,25 @@
         return true;
     }
 
+    // Otomatis tarik data enrollments & session_notes terbaru dari MySQL saat halaman dibuka
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+            syncEnrollmentsFromDB();
+            syncSessionNotesFromDB();
+        });
+    } else {
+        syncEnrollmentsFromDB();
+        syncSessionNotesFromDB();
+    }
+
     window.LevelUpProgression = {
         currentUser,
         enrollment,
         createEnrollment,
         updateEnrollment,
+        syncEnrollmentsFromDB,
+        syncSessionNotesFromDB,
+        saveSessionNoteToDB,
         awardAchievement,
         approveSubmission,
         rejectSubmission

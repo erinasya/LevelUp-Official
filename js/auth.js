@@ -3,7 +3,40 @@
         return location.pathname.includes('/admin/') ? '../' : '';
     }
 
+    function syncPhpSession() {
+        if (!window.PHP_USER || !window.PHP_USER.userId) {
+            return null;
+        }
+
+        const existing = LS.get('session', null);
+        const session = {
+            userId: window.PHP_USER.userId,
+            name: window.PHP_USER.name || 'Adventurer',
+            email: window.PHP_USER.email || '',
+            role: window.PHP_USER.role || 'user',
+            loginAt: existing?.loginAt || new Date().toISOString()
+        };
+
+        LS.set('session', session);
+
+        if (session.role === 'user') {
+            LS.set(
+                'profile',
+                Object.assign({}, LS.get('profile', {}), {
+                    name: session.name,
+                    email: session.email
+                })
+            );
+        }
+
+        return session;
+    }
+
     function currentSession() {
+        const phpSession = syncPhpSession();
+        if (phpSession) {
+            return phpSession;
+        }
         return LS.get('session', null);
     }
 
@@ -34,15 +67,11 @@
         if (account.role === 'user') {
             LS.set(
                 'profile',
-                Object.assign(
-                    {},
-                    LS.get('profile', {}),
-                    {
-                        name: account.name,
-                        email: account.email,
-                        goal: account.goal || ''
-                    }
-                )
+                Object.assign({}, LS.get('profile', {}), {
+                    name: account.name,
+                    email: account.email,
+                    goal: account.goal || ''
+                })
             );
         }
 
@@ -54,7 +83,7 @@
 
     function logout() {
         LS.remove('session');
-        location.href = rootPrefix() + 'index.html';
+        location.href = rootPrefix() + 'index.php?page=logout';
     }
 
     function guard() {
@@ -68,12 +97,7 @@
         const expected = body.dataset.requireRole;
 
         if (!session) {
-            location.replace(
-                rootPrefix() +
-                'index.html?next=' +
-                encodeURIComponent(location.pathname.split('/').pop())
-            );
-
+            location.replace(rootPrefix() + 'index.php?page=login');
             return;
         }
 
@@ -82,9 +106,8 @@
                 rootPrefix() +
                 (session.role === 'admin'
                     ? 'admin/dashboard.html'
-                    : 'dashboard.html')
+                    : 'index.php?page=home')
             );
-
             return;
         }
     }
@@ -96,6 +119,9 @@
         guard,
         rootPrefix
     };
+
+    // Sinkronkan sesi PHP segera saat halaman dimuat
+    syncPhpSession();
 
     if (document.body.dataset.requireRole) {
         guard();

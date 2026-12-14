@@ -1,27 +1,57 @@
 (function () {
     const root = () => LevelUpAuth.rootPrefix();
 
+    const mvcPages = new Set([
+        'dashboard',
+        'progress',
+        'challenges',
+        'challenge-detail',
+        'challenge-session',
+        'achievements',
+        'benefit-hub',
+        'growth-insights',
+        'growth-plan',
+        'growth-path',
+        'proof-submission',
+        'submission-status',
+        'profile',
+        'onboarding'
+    ]);
+
     const userNav = [
-        ['dashboard.html', 'Dashboard', '⌂'],
-        ['growth-plan.html', 'My Growth Plan', '↗'],
-        ['challenges.html', 'Explore', '✳'],
-        ['progress.html', 'My Progress', '▥'],
-        ['achievements.html', 'Achievements', '✦'],
-        ['growth-insights.html', 'Insights', '⌁'],
-        ['profile.html', 'Profile', '◉']
+        ['index.php?page=home', 'Dashboard', '⌂', 'home'],
+        ['index.php?page=growth-plan', 'My Growth Plan', '↗', 'growth-plan'],
+        ['index.php?page=challenges', 'Explore', '✳', 'challenges'],
+        ['index.php?page=progress', 'My Progress', '▥', 'progress'],
+        ['index.php?page=achievements', 'Achievements', '✦', 'achievements'],
+        ['index.php?page=growth-insights', 'Insights', '⌁', 'growth-insights'],
+        ['index.php?page=profile', 'Profile', '◉', 'profile']
     ];
 
     const adminNav = [
-        ['admin/dashboard.html', 'Overview', '⌂'],
-        ['admin/challenges.html', 'Challenges', '✳'],
-        ['admin/growth-paths.html', 'Growth Paths', '↗'],
-        ['admin/submissions.html', 'Submission Review', '▥'],
-        ['admin/rewards.html', 'Reward Rules', '✦'],
-        ['admin/review-history.html', 'Review History', '⌁']
+        ['admin/dashboard.html', 'Overview', '⌂', 'dashboard'],
+        ['admin/challenges.html', 'Challenges', '✳', 'challenges'],
+        ['admin/growth-paths.html', 'Growth Paths', '↗', 'growth-paths'],
+        ['admin/submissions.html', 'Submission Review', '▥', 'submissions'],
+        ['admin/rewards.html', 'Reward Rules', '✦', 'rewards'],
+        ['admin/review-history.html', 'Review History', '⌁', 'review-history']
     ];
 
     function navHref(page) {
         return root() + page;
+    }
+
+    function toMvcHref(rawHref) {
+        if (!rawHref) return null;
+        const match = rawHref.trim().match(/^([a-z0-9-]+)\.html(?:\?(.*))?$/i);
+        if (!match) return null;
+
+        const pageName = match[1].toLowerCase();
+        if (!mvcPages.has(pageName)) return null;
+
+        const targetPage = pageName === 'dashboard' ? 'home' : pageName;
+        const extraQuery = match[2] ? '&' + match[2] : '';
+        return root() + 'index.php?page=' + encodeURIComponent(targetPage) + extraQuery;
     }
 
     function renderShell() {
@@ -34,27 +64,32 @@
         const role = document.body.dataset.requireRole || session?.role || 'user';
         const nav = role === 'admin' ? adminNav : userNav;
 
-        const currentFile = location.pathname
-            .split('/')
-            .pop()
-            .replace('.html', '');
+        const params = new URLSearchParams(location.search);
+        const pageParam = params.get('page');
+
+        const currentPage = pageParam
+            ? pageParam.toLowerCase()
+            : (document.body.dataset.page ||
+                location.pathname.split('/').pop().replace('.html', ''));
 
         const activePage = ({
+            'dashboard': role === 'admin' ? 'dashboard' : 'home',
             'challenge-detail': 'challenges',
             'challenge-session': 'progress',
             'proof-submission': 'progress',
             'submission-status': 'progress',
             'growth-path': 'growth-plan',
+            'benefit-hub': 'achievements',
             'challenge-form': 'challenges',
             'growth-path-builder': 'growth-paths',
             'submission-detail': 'submissions',
-            'onboarding': 'dashboard'
-        })[currentFile] || currentFile;
+            'onboarding': 'home'
+        })[currentPage] || currentPage;
 
         header.innerHTML = `
             <div class="brand">
                 <a
-                    href="${navHref(role === 'admin' ? 'admin/dashboard.html' : 'dashboard.html')}"
+                    href="${navHref(role === 'admin' ? 'admin/dashboard.html' : 'index.php?page=home')}"
                     aria-label="LevelUp dashboard"
                     class="brand-link"
                     style="
@@ -105,10 +140,10 @@
                 id="topnav"
                 aria-label="Main navigation"
             >
-                ${nav.map(([href, label]) => `
+                ${nav.map(([href, label, , key]) => `
                     <a
                         href="${navHref(href)}"
-                        class="${activePage === href.split('/').pop().replace('.html', '') ? 'active' : ''}"
+                        class="${activePage === key ? 'active' : ''}"
                     >${label}</a>
                 `).join('')}
             </nav>
@@ -126,15 +161,15 @@
                     type="button"
                 >⌕</button>
 
-               <div
-                class="avatar"
-                title="${escapeHTML(session?.name || 'User')}"
+                <div
+                    class="avatar"
+                    title="${escapeHTML(session?.name || 'User')}"
                 >
-                 <img
-                src="${root()}assets/images/avatars/karina.jpg"
-                alt="Karina's profile photo"
-                >
-            </div>
+                    <img
+                        src="${root()}assets/images/avatars/karina.jpg"
+                        alt="${escapeHTML(session?.name || 'User')} profile photo"
+                    >
+                </div>
 
                 <button
                     class="icon-button"
@@ -159,7 +194,7 @@
             location.href = navHref(
                 role === 'admin'
                     ? 'admin/challenges.html'
-                    : 'challenges.html'
+                    : 'index.php?page=challenges'
             );
         });
 
@@ -306,7 +341,7 @@
                     <div class="card-actions">
                         <a
                             class="btn btn-primary btn-sm"
-                            href="${navHref('challenge-detail.html')}?id=${encodeURIComponent(challenge.id)}"
+                            href="${navHref('index.php?page=challenge-detail')}&id=${encodeURIComponent(challenge.id)}"
                         >
                             ${actionLabel}
                         </a>
@@ -374,6 +409,18 @@
         `;
     }
 
+    // Belokkan klik pada link .html dinamis (dari JS halaman lain) ke router MVC
+    document.addEventListener('click', function (event) {
+        const anchor = event.target.closest('a[href]');
+        if (!anchor) return;
+
+        const mvcUrl = toMvcHref(anchor.getAttribute('href'));
+        if (mvcUrl) {
+            event.preventDefault();
+            location.href = mvcUrl;
+        }
+    });
+
     window.LevelUpUI = {
         renderShell,
         toast,
@@ -383,7 +430,8 @@
         statusBadge,
         emptyState,
         rootPrefix: root,
-        navHref
+        navHref,
+        toMvcHref
     };
 
     document.addEventListener('DOMContentLoaded', renderShell);

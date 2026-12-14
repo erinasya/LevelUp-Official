@@ -54,7 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const link = document.getElementById('detail-bottom-cta');
 
-    link.href = `challenge-session.html?id=${c.id}`;
+    location.href = `index.php?page=challenge-session&id=${encodeURIComponent(c.id)}`;
     link.textContent = enroll ? 'Continue Session ↗' : 'Start Session ↗';
     link.classList.toggle('hidden', locked || isDone);
 
