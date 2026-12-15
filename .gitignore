@@ -5,6 +5,7 @@ app/config/Database.php
 # File upload user
 uploads/*
 !uploads/.gitkeep
+!uploads/.htaccess
 
 # Sistem & editor
 .vscode/

@@ -129,6 +129,12 @@ switch ($page) {
         $noteController = new SessionNoteController();
         $noteController->handleRequest();
         exit;
+    
+        case 'api-submissions':
+        require_once __DIR__ . '/app/controllers/SubmissionController.php';
+        $submissionController = new SubmissionController();
+        $submissionController->handleRequest();
+        exit;
 
     default:
         http_response_code(404);
