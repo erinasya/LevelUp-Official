@@ -1,7 +1,7 @@
 document.addEventListener('DOMContentLoaded', async () => {
     const SUBMISSIONS_API = 'index.php?page=api-submissions';
     const MAX_BYTES = 5 * 1024 * 1024; // 5 MB (kesepakatan kelompok)
-    const ALLOWED_EXT = ['jpg', 'jpeg', 'png', 'pdf', 'txt'];
+    const ALLOWED_EXT = ['jpg', 'jpeg', 'png', 'pdf'];
 
     const s = LevelUpAuth.currentSession();
     const user = s.userId;
@@ -72,7 +72,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function fileProblem(f) {
         if (!f) return 'Select a proof file before submitting.';
         const ext = (f.name.split('.').pop() || '').toLowerCase();
-        if (!ALLOWED_EXT.includes(ext)) return 'File type not allowed. Use JPG, PNG, PDF, or TXT.';
+        if (!ALLOWED_EXT.includes(ext)) return 'File type not allowed. Use JPG, PNG, or PDF.';
         if (f.size <= 0) return 'The selected file is empty.';
         if (f.size > MAX_BYTES) return 'File is too large. Maximum size is 5 MB.';
         return '';

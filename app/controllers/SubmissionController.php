@@ -10,7 +10,6 @@ class SubmissionController {
         'jpeg' => ['image/jpeg', 'image/jpeg'],
         'png'  => ['image/png', 'image/png'],
         'pdf'  => ['application/pdf', 'application/pdf'],
-        'txt'  => ['text/plain', 'text/plain; charset=utf-8'],
     ];
 
     public function __construct() {
@@ -156,7 +155,7 @@ class SubmissionController {
         $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
 
         if (!isset(self::ALLOWED[$ext])) {
-            $this->respond(415, ['success' => false, 'message' => 'Format file tidak diizinkan. Gunakan JPG, PNG, PDF, atau TXT.']);
+            $this->respond(415, ['success' => false, 'message' => 'Format file tidak diizinkan. Gunakan JPG, PNG, atau PDF.']);
             return;
         }
 
