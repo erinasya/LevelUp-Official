@@ -1,7 +1,8 @@
 (function () {
-    const ENROLLMENTS_API = 'index.php?page=api-enrollments';
-    const SESSION_NOTES_API = 'index.php?page=api-session-notes';
-    const PROGRESS_API = 'index.php?page=api-progress';
+    const API_PREFIX = location.pathname.includes('/admin/') ? '../' : '';
+    const ENROLLMENTS_API = API_PREFIX + 'index.php?page=api-enrollments';
+    const SESSION_NOTES_API = API_PREFIX + 'index.php?page=api-session-notes';
+    const PROGRESS_API = API_PREFIX + 'index.php?page=api-progress';
 
     function currentUser() {
         const session = LevelUpAuth.currentSession();

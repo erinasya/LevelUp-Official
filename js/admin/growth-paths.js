@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
 
                     <div class="path-art" style="background:#EAF5FF">
-                        <img src="${LevelUpUI.rootPrefix()}${p.art}" alt="">
+                        ${(p.art && p.art.indexOf('/') !== -1) ? '<img src="' + LevelUpUI.rootPrefix() + p.art + '" alt="">' : '<span style="font-size:2rem;color:#3B6E8C;font-weight:700">↗</span>'}
                     </div>
 
                     <h3>${LevelUpUI.escapeHTML(p.title)}</h3>
