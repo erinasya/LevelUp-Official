@@ -1,4 +1,3 @@
-```html
 <!doctype html>
 <html lang="en">
 <head>
@@ -32,9 +31,9 @@
                     <div class="admin-heading">
                         <div>
                             <span class="eyebrow">PROGRESSION RULES</span>
-                            <h1>Reward & Achievement Rules</h1>
+                            <h1>Reward &amp; Achievement Rules</h1>
                             <p>
-                                Configure XP, milestones, and unlocks so every reward has a clear basis.
+                                Configure XP, milestones, and redeemable benefits so every reward has clear rules.
                             </p>
                         </div>
 
@@ -63,7 +62,7 @@
                         <span class="eyebrow">BENEFITS</span>
                         <h2>Available benefits</h2>
                         <p class="small">
-                            External rewards may only be enabled if they are available and have redemption rules.
+                            External rewards may only be enabled if they are available and have clear redemption rules.
                         </p>
                     </article>
                 </section>
@@ -109,30 +108,133 @@
                             </div>
 
                             <button class="btn btn-primary" type="submit">
-                                Save Rules
+                                Save XP Rules
                             </button>
                         </form>
                     </article>
 
                     <article class="card">
-                        <span class="eyebrow">UNLOCK POLICY</span>
-                        <h2>Prerequisites &amp; eligibility</h2>
-                        <p>
-                            Skill-focused stages should use relevant prerequisites, not XP alone.
-                        </p>
-
-                        <div class="notice">
-                            Changes here do not alter previously earned achievements.
+                        <div class="section-head">
+                            <div>
+                                <span class="eyebrow">REWARD RULES</span>
+                                <h2 id="reward-form-heading">Add / Edit Benefit Reward</h2>
+                            </div>
+                            <button type="button" id="reward-form-reset" class="btn btn-ghost btn-sm hidden">
+                                + New Reward
+                            </button>
                         </div>
 
-                        <a
-                            href="growth-paths.html"
-                            class="btn btn-secondary"
-                            style="margin-top: 16px"
-                        >
-                            Manage Growth Paths ↗
-                        </a>
+                        <form id="reward-rule-form" class="flow">
+                            <input type="hidden" id="reward-id" value="">
+
+                            <div class="grid grid-2" style="gap: 12px;">
+                                <div class="field">
+                                    <label for="reward-title">Reward Title *</label>
+                                    <input id="reward-title" type="text" required placeholder="e.g. Reading Guide">
+                                </div>
+
+                                <div class="field">
+                                    <label for="reward-category">Category</label>
+                                    <input id="reward-category" type="text" value="Learning Material" placeholder="Learning Material">
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label for="reward-description">Description *</label>
+                                <textarea id="reward-description" rows="2" required placeholder="Explain what the learner receives..."></textarea>
+                            </div>
+
+                            <div class="grid grid-3" style="gap: 12px;">
+                                <div class="field">
+                                    <label for="reward-icon">Icon</label>
+                                    <input id="reward-icon" type="text" value="🎁" maxlength="10">
+                                </div>
+
+                                <div class="field">
+                                    <label for="reward-xp-cost">XP Cost *</label>
+                                    <input id="reward-xp-cost" type="number" min="0" value="50" required>
+                                </div>
+
+                                <div class="field">
+                                    <label for="reward-stock">Stock (blank = ∞)</label>
+                                    <input id="reward-stock" type="number" min="0" placeholder="Unlimited">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-2" style="gap: 12px;">
+                                <div class="field">
+                                    <label for="reward-max-claims">Max Claims / User</label>
+                                    <input id="reward-max-claims" type="number" min="1" value="1" required>
+                                </div>
+
+                                <div class="field">
+                                    <label for="reward-status">Status</label>
+                                    <select id="reward-status">
+                                        <option value="active">Active</option>
+                                        <option value="inactive">Inactive</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label for="reward-link-url">Resource Link URL</label>
+                                <input id="reward-link-url" type="url" placeholder="https://...">
+                            </div>
+
+                            <div class="grid grid-2" style="gap: 12px;">
+                                <div class="field">
+                                    <label for="reward-req-type">Requirement Rule</label>
+                                    <select id="reward-req-type">
+                                        <option value="">No prerequisite</option>
+                                        <option value="min_level">Minimum Level</option>
+                                        <option value="achievement">Required Achievement</option>
+                                        <option value="challenge">Completed Challenge</option>
+                                    </select>
+                                </div>
+
+                                <div class="field" id="reward-req-value-wrap">
+                                    <label for="reward-req-value">Requirement Value</label>
+                                    <input id="reward-req-value" type="text" placeholder="Select rule first" disabled>
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label for="reward-req-label">Requirement Display Label (optional)</label>
+                                <input id="reward-req-label" type="text" placeholder="e.g. Reach Level 2">
+                            </div>
+
+                            <button class="btn btn-primary" type="submit">
+                                Save Reward Rule
+                            </button>
+                        </form>
                     </article>
+                </section>
+
+                <section class="section card">
+                    <div class="section-head">
+                        <div>
+                            <span class="eyebrow">REWARD CATALOG</span>
+                            <h2>Redeemable Benefits &amp; Rules</h2>
+                        </div>
+                    </div>
+
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Reward</th>
+                                    <th>XP Cost</th>
+                                    <th>Stock / Limit</th>
+                                    <th>Requirement</th>
+                                    <th>Claimed</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+
+                            <tbody id="admin-rewards-table"></tbody>
+                        </table>
+                    </div>
                 </section>
 
                 <section class="section card">
@@ -179,4 +281,3 @@
     <script defer src="../js/admin/rewards.js"></script>
 </body>
 </html>
-```

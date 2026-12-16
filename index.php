@@ -151,18 +151,6 @@ switch ($page) {
     case 'api-challenges':
         require_once __DIR__ . '/app/controllers/ChallengeController.php';
         $challengeController = new ChallengeController();
-        $challengeController-;
-        exit;
-
-    case 'api-growth-paths':
-        require_once __DIR__ . '/app/controllers/GrowthPathController.php';
-        $growthPathController = new GrowthPathController();
-        $growthPathController-;
-        exit;
-
-    case 'api-challenges':
-        require_once __DIR__ . '/app/controllers/ChallengeController.php';
-        $challengeController = new ChallengeController();
         $challengeController->handleRequest();
         exit;
 
@@ -170,6 +158,24 @@ switch ($page) {
         require_once __DIR__ . '/app/controllers/GrowthPathController.php';
         $growthPathController = new GrowthPathController();
         $growthPathController->handleRequest();
+        exit;
+
+    case 'api-rewards':
+        require_once __DIR__ . '/app/controllers/RewardController.php';
+        $rewardController = new RewardController();
+        $rewardController->handleRequest();
+        exit;
+
+    case 'api-admin-rewards':
+        require_once __DIR__ . '/app/controllers/RewardController.php';
+        $adminRewardController = new RewardController();
+        $adminRewardController->handleAdminRequest();
+        exit;
+
+    case 'api-review-history':
+        require_once __DIR__ . '/app/controllers/SubmissionController.php';
+        $reviewHistoryController = new SubmissionController();
+        $reviewHistoryController->handleReviewHistoryRequest();
         exit;
 
     default:

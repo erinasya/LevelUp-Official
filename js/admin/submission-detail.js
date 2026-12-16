@@ -31,6 +31,62 @@ document.addEventListener('DOMContentLoaded', async () => {
         return { res, json };
     }
 
+    function renderProofPreview(submission) {
+        if (!submission.fileUploaded || !submission.filename) {
+            return '📝 Reflection / notes only (no file attached)';
+        }
+
+        const fileUrl = FILE_API + encodeURIComponent(submission.id);
+        const inlineUrl = fileUrl + '&inline=1';
+        const ext = String(submission.filename).split('.').pop().toLowerCase();
+        const safeName = esc(submission.filename);
+
+        if (['jpg', 'jpeg', 'png'].includes(ext)) {
+            return `
+                <div style="width: 100%; display: flex; flex-direction: column; gap: 10px;">
+                    <div style="width: 100%; background: #f8fbff; border: 1px solid #d7e3f4; border-radius: 12px; padding: 10px; text-align: center;">
+                        <img
+                            src="${esc(inlineUrl)}"
+                            alt="Proof: ${safeName}"
+                            style="max-width: 100%; max-height: 440px; border-radius: 8px; object-fit: contain; display: inline-block;"
+                        >
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                        <span class="small muted">📎 ${safeName}</span>
+                        <a class="btn btn-secondary btn-sm" href="${esc(inlineUrl)}" target="_blank" rel="noopener">
+                            Open Full Image ↗
+                        </a>
+                    </div>
+                </div>
+            `;
+        }
+
+        if (ext === 'pdf') {
+            return `
+                <div style="width: 100%; display: flex; flex-direction: column; gap: 10px;">
+                    <iframe
+                        src="${esc(inlineUrl)}"
+                        title="PDF Proof: ${safeName}"
+                        style="width: 100%; height: 480px; border: 1px solid #d7e3f4; border-radius: 12px; background: #ffffff;"
+                    ></iframe>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                        <span class="small muted">📄 ${safeName}</span>
+                        <div style="display: flex; gap: 8px;">
+                            <a class="btn btn-secondary btn-sm" href="${esc(inlineUrl)}" target="_blank" rel="noopener">
+                                Open in New Tab ↗
+                            </a>
+                            <a class="btn btn-ghost btn-sm" href="${esc(fileUrl)}">
+                                Download PDF
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        return `<a href="${esc(fileUrl)}" target="_blank" rel="noopener">📎 ${safeName}</a>`;
+    }
+
     let id = new URLSearchParams(location.search).get('id');
 
     if (id !== null && !/^[1-9][0-9]{0,19}$/.test(id)) {
@@ -95,9 +151,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('review-status-badge').outerHTML =
         LevelUpUI.statusBadge(sub.status);
 
-    document.getElementById('review-proof-preview').innerHTML = sub.fileUploaded && sub.filename
-        ? `<a href="${esc(FILE_API + encodeURIComponent(sub.id))}" target="_blank" rel="noopener">📎 ${esc(sub.filename)}</a>`
-        : '📝 Reflection / notes';
+    document.getElementById('review-proof-preview').innerHTML = renderProofPreview(sub);
 
     document.getElementById('review-proof-meta').textContent =
         `Proof type: ${c?.proofType || '—'} · Verification: ${c?.verification || '—'}`;

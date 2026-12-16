@@ -37,7 +37,7 @@ class SessionNoteModel {
     }
 
     private function detectTextColumn($cols) {
-        foreach (['note', 'content', 'notes', 'body', 'reflection', 'text'] as $candidate) {
+        foreach (['note_text', 'note', 'content', 'notes', 'body', 'reflection', 'text'] as $candidate) {
             if (isset($cols[$candidate])) {
                 return $candidate;
             }

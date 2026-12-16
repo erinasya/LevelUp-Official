@@ -254,14 +254,17 @@ class SubmissionController {
 
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
         $contentType = self::ALLOWED[$ext][1] ?? 'application/octet-stream';
-        $inline = in_array($ext, ['jpg', 'jpeg', 'png'], true);
+        $forceInline = ($_GET['inline'] ?? '') === '1';
+        $inline = in_array($ext, ['jpg', 'jpeg', 'png'], true) || ($forceInline && $ext === 'pdf');
         $downloadName = $info['original_filename'] ?: basename($path);
 
         session_write_close();
         header('Content-Type: ' . $contentType);
         header('Content-Length: ' . filesize($path));
         header('X-Content-Type-Options: nosniff');
-        header("Content-Security-Policy: default-src 'none'");
+        if ($ext !== 'pdf') {
+            header("Content-Security-Policy: default-src 'none'");
+        }
         header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . "; filename*=UTF-8''" . rawurlencode($downloadName));
         readfile($path);
     }
@@ -375,5 +378,35 @@ class SubmissionController {
             'message' => $decision === 'approved' ? 'Submission disetujui.' : 'Submission ditolak.',
             'data' => $result['data'],
         ]);
+    }
+
+    /** Endpoint admin: GET daftar riwayat keputusan dari tabel review_history. */
+    public function handleReviewHistoryRequest(): void {
+        header('Content-Type: application/json; charset=utf-8');
+
+        $userId = $_SESSION['user_id'] ?? ($_SESSION['user']['id'] ?? null);
+        if (!$userId) {
+            $this->respond(401, ['success' => false, 'message' => 'Unauthorized. Silakan login terlebih dahulu.']);
+            return;
+        }
+
+        try {
+            $model = new SubmissionModel();
+            if (!$model->isAdmin((int) $userId)) {
+                $this->respond(403, ['success' => false, 'message' => 'Akses ditolak. Khusus admin.']);
+                return;
+            }
+
+            if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+                header('Allow: GET');
+                $this->respond(405, ['success' => false, 'message' => 'Method not allowed']);
+                return;
+            }
+
+            $this->respond(200, ['success' => true, 'data' => $model->listReviewHistory()]);
+        } catch (Throwable $e) {
+            error_log('LevelUp review history error: ' . $e->getMessage());
+            $this->respond(500, ['success' => false, 'message' => 'Terjadi kesalahan pada server.']);
+        }
     }
 }
