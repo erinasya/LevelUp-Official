@@ -12,48 +12,13 @@ class ChallengeModel
 
     private function createConnection(): PDO
     {
-        $configPaths = [
-            __DIR__ . '/../../config/database.php',
-            __DIR__ . '/../../app/config/database.php',
-            __DIR__ . '/../../config/db.php',
-        ];
-
-        foreach ($configPaths as $path) {
-            if (file_exists($path)) {
-                require_once $path;
-                if (isset($pdo) && $pdo instanceof PDO) {
-                    return $pdo;
-                }
-                if (isset($conn) && $conn instanceof PDO) {
-                    return $conn;
-                }
-                if (class_exists('Database')) {
-                    $instance = new Database();
-                    if (method_exists($instance, 'getConnection')) {
-                        $db = $instance->getConnection();
-                        if ($db instanceof PDO) {
-                            return $db;
-                        }
-                    }
-                    if (method_exists($instance, 'connect')) {
-                        $db = $instance->connect();
-                        if ($db instanceof PDO) {
-                            return $db;
-                        }
-                    }
-                }
-            }
+        require_once __DIR__ . '/../config/Database.php';
+        $database = new Database();
+        $db = $database->getConnection();
+        if (!$db instanceof PDO) {
+            throw new RuntimeException('Koneksi database tidak tersedia.');
         }
-
-        return new PDO(
-            'mysql:host=127.0.0.1;dbname=levelup_db;charset=utf8mb4',
-            'root',
-            '',
-            [
-                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            ]
-        );
+        return $db;
     }
 
     public function getAll(?string $status = null, ?string $categoryKey = null, ?string $search = null): array
