@@ -1,11 +1,24 @@
-
 document.addEventListener('DOMContentLoaded', () => {
     const search = document.getElementById('admin-path-search'),
         status = document.getElementById('admin-path-status'),
         root = document.getElementById('admin-path-list');
 
+    let allPaths = [];
+
+    async function loadPaths() {
+        try {
+            const res = await fetch('../index.php?page=api-growth-paths');
+            const data = await res.json();
+            if (!data.success) throw new Error(data.message || 'Failed to load Growth Paths.');
+            allPaths = data.paths || [];
+            render();
+        } catch (err) {
+            LevelUpUI.toast(err.message, 'error');
+        }
+    }
+
     function render() {
-        const paths = LevelUpData.getPaths();
+        const paths = allPaths;
 
         document.getElementById('admin-path-active').textContent =
             paths.filter(p => p.status !== 'draft').length;
@@ -43,13 +56,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     <p>${LevelUpUI.escapeHTML(p.description)}</p>
 
                     <div class="quick-stats">
-                        <span class="badge">${p.challengeIds.length} stages/challenges</span>
+                        <span class="badge">${(p.challengeIds || []).length} stages/challenges</span>
                         <span class="badge yellow">${LevelUpUI.escapeHTML(p.duration)}</span>
                     </div>
 
                     <div class="card-actions">
-                        <a class="btn btn-secondary" href="growth-path-builder.html?id=${p.id}">Edit Path</a>
-                        <a class="btn btn-primary" href="../growth-path.html?id=${p.id}" target="_blank" rel="noopener">Preview ↗</a>
+                        <a class="btn btn-secondary" href="growth-path-builder.html?id=${encodeURIComponent(p.id)}">Edit Path</a>
+                        <a class="btn btn-primary" href="../growth-path.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Preview ↗</a>
                     </div>
                 </article>
             `)
@@ -62,5 +75,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
     [search, status].forEach(e => e.addEventListener('input', render));
 
-    render();
+    loadPaths();
 });
