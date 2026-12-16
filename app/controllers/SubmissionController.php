@@ -231,7 +231,7 @@ class SubmissionController {
 
         $model = new SubmissionModel();
         $info = $model->getFileInfo($id);
-        $isAdmin = ($_SESSION['user_role'] ?? '') === 'admin';
+        $isAdmin = $model->isAdmin($userId);
 
         $allowed = $info && $info['stored_path'] !== null &&
                    ((int) $info['user_id'] === $userId || $isAdmin);
