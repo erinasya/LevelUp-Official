@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', async () => {
-    await Promise.all([LevelUpData.syncChallengesFromDB(), LevelUpData.syncPathsFromDB(), fetch('index.php?page=api-admin-submissions',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success&&Array.isArray(j.submissions))LS.set('submissions',j.submissions);}).catch(()=>{}), fetch('index.php?page=api-review-history',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success&&Array.isArray(j.history))LS.set('reviewHistory',j.history);}).catch(()=>{})]);
+    await Promise.all([LevelUpData.syncChallengesFromDB(), LevelUpData.syncPathsFromDB(), fetch('index.php?page=api-admin-submissions',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success){const list=Array.isArray(j.data)?j.data:(Array.isArray(j.submissions)?j.submissions:null);if(list)LS.set('submissions',list);}}).catch(()=>{}), fetch('index.php?page=api-review-history',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success&&Array.isArray(j.history))LS.set('reviewHistory',j.history);}).catch(()=>{})]);
     // 1. Ambil data dari sistem LevelUpData
     const cs = LevelUpData.getChallenges() || [];
     const paths = LevelUpData.getPaths() || [];
@@ -32,14 +32,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         if (waitingSubs.length > 0) {
             queueEl.innerHTML = waitingSubs.slice(0, 5).map(s => {
-                const u = users.find(x => x.id === s.userId);
+                const u = users.find(x => String(x.id) === String(s.userId)); const uName = s.userName || s.user_name || u?.name || 'User'; const uEmail = s.userEmail || s.user_email || u?.email || '';
                 const c = LevelUpData.challengeById(s.challengeId);
 
                 return `
                     <tr>
                         <td>
-                            <div class="table-title">${u?.name || 'User'}</div>
-                            <div class="table-sub">${u?.email || ''}</div>
+                            <div class="table-title">${LevelUpUI ? LevelUpUI.escapeHTML(uName) : uName}</div>
+                            <div class="table-sub">${LevelUpUI ? LevelUpUI.escapeHTML(uEmail) : uEmail}</div>
                         </td>
                         <td>${LevelUpUI ? LevelUpUI.escapeHTML(c?.title || '—') : (c?.title || '—')}</td>
                         <td>${LevelUpUI ? LevelUpUI.statusBadge(s.status) : s.status}</td>

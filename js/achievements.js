@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    try { const rp = await fetch('index.php?page=api-progress', { credentials: 'same-origin' }); const jp = await rp.json(); const sess = LevelUpAuth.currentSession(); if (jp && jp.success && jp.data) { if (typeof jp.data.totalXp === 'number') LS.set('xp', jp.data.totalXp); if (Array.isArray(jp.data.achievements) && sess) LS.set('earnedAchievements', jp.data.achievements.map(a => Object.assign({ userId: sess.userId }, a))); } } catch (e) { console.warn(e); }
     const s = LevelUpAuth.currentSession();
     const earned = LS.get('earnedAchievements', []).filter(
         a => a.userId === s.userId

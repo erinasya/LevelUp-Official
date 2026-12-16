@@ -26,7 +26,8 @@
         URL.revokeObjectURL(url);
     }
 
-    function exportUserProgress() {
+    async function exportUserProgress() {
+        await Promise.all([LevelUpData.syncChallengesFromDB(), LevelUpProgression.syncEnrollmentsFromDB?LevelUpProgression.syncEnrollmentsFromDB():Promise.resolve(), fetch('index.php?page=api-submissions',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success){const list=Array.isArray(j.data)?j.data:(Array.isArray(j.submissions)?j.submissions:null);if(list)LS.set('submissions',list);}}).catch(()=>{})]);
         const session = LevelUpAuth.currentSession();
         if (!session) return;
 
@@ -99,17 +100,18 @@
         LevelUpUI.toast('File CSV progres berhasil diunduh.');
     }
 
-    function exportAdminSubmissions() {
+    async function exportAdminSubmissions() {
+        await Promise.all([LevelUpData.syncChallengesFromDB(), fetch('index.php?page=api-admin-submissions',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success){const list=Array.isArray(j.data)?j.data:(Array.isArray(j.submissions)?j.submissions:null);if(list)LS.set('submissions',list);}}).catch(()=>{})]);
         const submissions = LevelUpData.getSubmissions();
         const users = LevelUpData.getUsers();
 
         const rows = submissions.map(s => {
-            const user = users.find(u => u.id === s.userId);
+            const user = users.find(u => String(u.id) === String(s.userId));
             const challenge = LevelUpData.challengeById(s.challengeId);
             return {
                 submissionId: s.id,
-                userName: user?.name || 'User',
-                userEmail: user?.email || '-',
+                userName: s.userName || s.user_name || user?.name || 'User',
+                userEmail: s.userEmail || s.user_email || user?.email || '-',
                 challengeTitle: challenge?.title || s.challengeId,
                 status: s.status,
                 risk: s.risk || 'normal',

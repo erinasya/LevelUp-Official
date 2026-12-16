@@ -12,7 +12,7 @@ class ProfileController {
             $u = $this->db->prepare('SELECT id, name, email, role FROM users WHERE id = :id LIMIT 1'); $u->execute([':id'=>$uid]); $user = $u->fetch(PDO::FETCH_ASSOC) ?: [];
             $p = $this->db->prepare('SELECT bio, goal, skill_level, available_time, avatar_path, public_achievements, reminders_enabled, onboarding_completed FROM profiles WHERE user_id = :id LIMIT 1'); $p->execute([':id'=>$uid]); $prof = $p->fetch(PDO::FETCH_ASSOC) ?: [];
             $i = $this->db->prepare('SELECT interest_key FROM user_interests WHERE user_id = :id'); $i->execute([':id'=>$uid]); $ints = $i->fetchAll(PDO::FETCH_COLUMN) ?: [];
-            $x = $this->db->prepare('SELECT COALESCE(SUM(xp_amount),0) FROM xp_transactions WHERE user_id = :id'); $x->execute([':id'=>$uid]); $xp = (int)$x->fetchColumn();
+            $x = $this->db->prepare('SELECT COALESCE(SUM(points),0) FROM xp_transactions WHERE user_id = :id'); $x->execute([':id'=>$uid]); $xp = (int)$x->fetchColumn();
             echo json_encode(['success'=>true,'profile'=>['name'=>$user['name']??'','email'=>$user['email']??'','bio'=>$prof['bio']??'','goal'=>$prof['goal']??'','skillLevel'=>$prof['skill_level']??'','availableTime'=>$prof['available_time']??'20-30 minutes per day','interests'=>$ints,'onboardingDone'=>(bool)($prof['onboarding_completed']??false),'publicAchievements'=>(bool)($prof['public_achievements']??false),'reminders'=>isset($prof['reminders_enabled'])?(bool)$prof['reminders_enabled']:true,'xp'=>$xp]]);
             return;
         }
