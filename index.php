@@ -141,6 +141,12 @@ switch ($page) {
         $adminSubmissionController = new SubmissionController();
         $adminSubmissionController->handleAdminRequest();
         exit;
+    
+    case 'api-progress':
+        require_once __DIR__ . '/app/controllers/ProgressController.php';
+        $progressController = new ProgressController();
+        $progressController->handleRequest();
+        exit;
 
     default:
         http_response_code(404);
