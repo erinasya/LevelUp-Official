@@ -52,7 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateRec();
     });
 
-    document.getElementById('onboarding-form').addEventListener('submit', e => {
+    document.getElementById('onboarding-form').addEventListener('submit', async e => {
         e.preventDefault();
 
         const p = LevelUpData.getProfile();
@@ -64,9 +64,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         LevelUpData.setProfile(p);
         LS.set('onboardingDone', true);
+        await fetch('index.php?page=api-profile',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({},p,{onboardingDone:true}))}).catch(()=>{});
 
         LevelUpUI.toast('Goal saved successfully.');
 
-        setTimeout(() => location.href = 'dashboard.html', 500);
+        setTimeout(() => location.href = 'index.php?page=dashboard', 500);
     });
 });

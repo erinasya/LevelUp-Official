@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await Promise.all([LevelUpData.syncChallengesFromDB(), LevelUpData.syncPathsFromDB(), fetch('index.php?page=api-admin-submissions',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success&&Array.isArray(j.submissions))LS.set('submissions',j.submissions);}).catch(()=>{}), fetch('index.php?page=api-review-history',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success&&Array.isArray(j.history))LS.set('reviewHistory',j.history);}).catch(()=>{})]);
     // 1. Ambil data dari sistem LevelUpData
     const cs = LevelUpData.getChallenges() || [];
     const paths = LevelUpData.getPaths() || [];

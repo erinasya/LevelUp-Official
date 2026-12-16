@@ -172,6 +172,11 @@ switch ($page) {
         $adminRewardController->handleAdminRequest();
         exit;
 
+    case 'api-profile':
+        require_once __DIR__ . '/app/controllers/ProfileController.php';
+        (new ProfileController())->handleRequest();
+        exit;
+
     case 'api-review-history':
         require_once __DIR__ . '/app/controllers/SubmissionController.php';
         $reviewHistoryController = new SubmissionController();

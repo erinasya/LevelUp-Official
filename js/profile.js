@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    try { const rp = await fetch('index.php?page=api-profile', { credentials: 'same-origin' }); const jp = await rp.json(); if (jp && jp.success && jp.profile) { LevelUpData.setProfile(Object.assign({}, LevelUpData.getProfile(), jp.profile)); LS.set('preferences', { publicAchievements: !!jp.profile.publicAchievements, reminders: jp.profile.reminders !== false }); if (typeof jp.profile.xp === 'number') LS.set('xp', jp.profile.xp); } } catch (e) { console.warn(e); }
     const session = LevelUpAuth.currentSession();
     const user = LevelUpProgression.currentUser();
     const p = LevelUpData.getProfile();
@@ -79,7 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
         avatar.style.backgroundPosition = 'center';
         avatar.style.backgroundRepeat = 'no-repeat';
 
-        LevelUpUI.toast('Profile saved successfully.');
+        fetch('index.php?page=api-profile',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)}).catch(()=>{}); LevelUpUI.toast('Profile saved successfully.');
     });
 
     document.getElementById('save-preferences').addEventListener('click', () => {
@@ -88,6 +89,6 @@ document.addEventListener('DOMContentLoaded', () => {
             reminders: document.getElementById('profile-reminders').checked
         });
 
-        LevelUpUI.toast('Preferences saved.');
+        fetch('index.php?page=api-profile',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({publicAchievements:document.getElementById('profile-public').checked,reminders:document.getElementById('profile-reminders').checked})}).catch(()=>{}); LevelUpUI.toast('Preferences saved.');
     });
 });

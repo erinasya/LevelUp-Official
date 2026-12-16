@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await Promise.all([LevelUpData.syncChallengesFromDB(), LevelUpData.syncPathsFromDB(), LevelUpProgression.syncEnrollmentsFromDB?LevelUpProgression.syncEnrollmentsFromDB():Promise.resolve(), fetch('index.php?page=api-submissions',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success&&Array.isArray(j.submissions))LS.set('submissions',j.submissions);}).catch(()=>{}), fetch('index.php?page=api-profile',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success&&j.profile){LevelUpData.setProfile(Object.assign({},LevelUpData.getProfile(),j.profile));if(typeof j.profile.xp==='number')LS.set('xp',j.profile.xp);}}).catch(()=>{})]);
     const s = LevelUpAuth.currentSession();
     const user = LevelUpProgression.currentUser();
 
