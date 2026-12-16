@@ -130,6 +130,30 @@ switch ($page) {
         $noteController->handleRequest();
         exit;
 
+    case 'api-challenges':
+        require_once __DIR__ . '/app/controllers/ChallengeController.php';
+        $challengeController = new ChallengeController();
+        $challengeController-;
+        exit;
+
+    case 'api-growth-paths':
+        require_once __DIR__ . '/app/controllers/GrowthPathController.php';
+        $growthPathController = new GrowthPathController();
+        $growthPathController-;
+        exit;
+
+    case 'api-challenges':
+        require_once __DIR__ . '/app/controllers/ChallengeController.php';
+        $challengeController = new ChallengeController();
+        $challengeController->handleRequest();
+        exit;
+
+    case 'api-growth-paths':
+        require_once __DIR__ . '/app/controllers/GrowthPathController.php';
+        $growthPathController = new GrowthPathController();
+        $growthPathController->handleRequest();
+        exit;
+
     default:
         http_response_code(404);
         echo "<h2>404 - Halaman tidak ditemukan</h2><a href='index.php?page=home'>Kembali ke Beranda</a>";

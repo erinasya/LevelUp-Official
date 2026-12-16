@@ -1,4 +1,3 @@
-
 document.addEventListener('DOMContentLoaded', () => {
     const q = document.getElementById('admin-challenge-search'),
         status = document.getElementById('admin-challenge-status'),
@@ -6,8 +5,28 @@ document.addEventListener('DOMContentLoaded', () => {
         tbody = document.getElementById('admin-challenge-table'),
         empty = document.getElementById('admin-challenge-empty');
 
+    let allChallenges = [];
+
+    async function loadChallenges() {
+        try {
+            const res = await fetch('../index.php?page=api-challenges', {
+                credentials: 'same-origin'
+            });
+            const data = await res.json();
+
+            if (!data.success) {
+                throw new Error(data.message || 'Failed to load challenges.');
+            }
+
+            allChallenges = data.challenges || [];
+            render();
+        } catch (err) {
+            LevelUpUI.toast(err.message, 'error');
+        }
+    }
+
     function render() {
-        const all = LevelUpData.getChallenges();
+        const all = allChallenges;
 
         document.getElementById('challenge-active-count').textContent =
             all.filter(c => c.status === 'active').length;
@@ -37,18 +56,18 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div class="icon-tile">${c.icon || '✦'}</div>
                         <div>
                             <div class="table-title">${LevelUpUI.escapeHTML(c.title)}</div>
-                            <div class="table-sub">${c.duration} · ${c.xp} XP</div>
+                            <div class="table-sub">${LevelUpUI.escapeHTML(c.duration)} · ${c.xp} XP</div>
                         </div>
                     </div>
                 </td>
-                <td>${c.category}</td>
-                <td>${c.difficulty}</td>
-                <td><span class="small">${c.verification}</span></td>
+                <td>${LevelUpUI.escapeHTML(c.category)}</td>
+                <td>${LevelUpUI.escapeHTML(c.difficulty)}</td>
+                <td><span class="small">${LevelUpUI.escapeHTML(c.verification || '-')}</span></td>
                 <td>${LevelUpUI.statusBadge(c.status)}</td>
                 <td>
                     <div class="admin-table-actions">
-                        <a class="btn btn-secondary btn-sm" href="challenge-form.html?id=${c.id}">Edit</a>
-                        <button class="btn btn-ghost btn-sm" data-archive-challenge="${c.id}">${c.status === 'archived' ? 'Activate' : 'Archive'}</button>
+                        <a class="btn btn-secondary btn-sm" href="challenge-form.html?id=${encodeURIComponent(c.id)}">Edit</a>
+                        <button class="btn btn-ghost btn-sm" data-archive-challenge="${LevelUpUI.escapeHTML(c.id)}">${c.status === 'archived' ? 'Activate' : 'Archive'}</button>
                     </div>
                 </td>
             </tr>
@@ -65,28 +84,47 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         tbody.querySelectorAll('[data-archive-challenge]').forEach(b =>
-            b.addEventListener('click', () => {
-                const all = LevelUpData.getChallenges();
-                const c = all.find(x => x.id === b.dataset.archiveChallenge);
+            b.addEventListener('click', async () => {
+                const targetId = b.dataset.archiveChallenge;
+                b.disabled = true;
 
-                if (!c) return;
+                try {
+                    const res = await fetch('../index.php?page=api-challenges', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            action: 'toggle-status',
+                            id: targetId
+                        })
+                    });
+                    const data = await res.json();
 
-                c.status = c.status === 'archived' ? 'active' : 'archived';
+                    if (!data.success || !data.challenge) {
+                        throw new Error(data.message || 'Failed to update challenge status.');
+                    }
 
-                LevelUpData.setChallenges(all);
+                    const ix = allChallenges.findIndex(x => x.id === targetId);
+                    if (ix >= 0) {
+                        allChallenges[ix] = data.challenge;
+                    }
 
-                LevelUpUI.toast(
-                    c.status === 'archived'
-                        ? 'Challenge archived.'
-                        : 'Challenge activated.'
-                );
+                    LevelUpUI.toast(
+                        data.challenge.status === 'archived'
+                            ? 'Challenge archived.'
+                            : 'Challenge activated.'
+                    );
 
-                render();
+                    render();
+                } catch (err) {
+                    b.disabled = false;
+                    LevelUpUI.toast(err.message, 'error');
+                }
             })
         );
     }
 
     [q, status, cat].forEach(e => e.addEventListener('input', render));
 
-    render();
+    loadChallenges();
 });

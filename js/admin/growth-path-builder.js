@@ -1,17 +1,13 @@
-
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     const $ = id => document.getElementById(id);
     const params = new URLSearchParams(location.search),
         editId = params.get('id');
-    const old = editId ? LevelUpData.pathById(editId) : null;
 
-    const challengeOptions = LevelUpData.getChallenges()
-        .map(c => `<option value="${c.id}">${LevelUpUI.escapeHTML(c.title)}</option>`)
-        .join('');
-
+    let old = null;
+    let challengeOptions = '';
     let stageCounter = 0;
 
-    function addStage(stage = { name: '', challengeId: '', prerequisite: '' }) {
+    function addStage(stage = { name: '', challengeId: '' }) {
         stageCounter++;
 
         const box = document.createElement('div');
@@ -29,7 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="form-grid section" style="margin-top:14px">
                 <div class="field">
                     <label>Stage name</label>
-                    <input data-stage-name required value="${LevelUpUI.escapeHTML(stage.name||'') }" placeholder="Example: Skill Foundation">
+                    <input data-stage-name required value="${LevelUpUI.escapeHTML(stage.name || '')}" placeholder="Example: Skill Foundation">
                 </div>
                 <div class="field">
                     <label>Challenge</label>
@@ -64,32 +60,57 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (old) {
-        $('path-builder-title').textContent = 'Edit Growth Path';
-        $('path-name').value = old.title;
-        $('path-description-input').value = old.description;
-        $('path-goal-input').value = old.goal || '';
-        $('path-category-select').value = old.categoryKey || 'learning';
-        $('path-duration-input').value = old.duration || '14 days';
-        $('path-status-input').value = old.status || 'active';
+    try {
+        const [chalsRes, pathsRes] = await Promise.all([
+            fetch('../index.php?page=api-challenges'),
+            fetch('../index.php?page=api-growth-paths')
+        ]);
+        const chalsData = await chalsRes.json();
+        const pathsData = await pathsRes.json();
 
-        (old.stages?.length
-            ? old.stages
-            : old.challengeIds.map((id, i) => ({
-                name: `Stage ${i + 1}`,
-                challengeId: id
-            }))
-        ).forEach(addStage);
-    } else {
-        addStage({
-            name: 'Fondasi',
-            challengeId: 'reading-01'
-        });
+        const challenges = chalsData.challenges || [];
+        const paths = pathsData.paths || [];
+
+        challengeOptions = challenges
+            .map(c => `<option value="${LevelUpUI.escapeHTML(c.id)}">${LevelUpUI.escapeHTML(c.title)}</option>`)
+            .join('');
+
+        old = editId ? paths.find(p => p.id === editId) || null : null;
+
+        if (old) {
+            $('path-builder-title').textContent = 'Edit Growth Path';
+            $('path-name').value = old.title;
+            $('path-description-input').value = old.description;
+            $('path-goal-input').value = old.goal || '';
+            $('path-category-select').value = old.categoryKey || 'learning';
+            $('path-duration-input').value = old.duration || '14 days';
+            $('path-status-input').value = old.status || 'active';
+
+            const initialStages = old.stages?.length
+                ? old.stages
+                : (old.challengeIds || []).map((cid, i) => ({
+                    name: `Stage ${i + 1}`,
+                    challengeId: cid
+                }));
+
+            if (initialStages.length) {
+                initialStages.forEach(addStage);
+            } else {
+                addStage({ name: 'Fondasi', challengeId: challenges[0]?.id || '' });
+            }
+        } else {
+            addStage({
+                name: 'Fondasi',
+                challengeId: challenges[0]?.id || ''
+            });
+        }
+    } catch (err) {
+        LevelUpUI.toast('Failed to load Growth Path data: ' + err.message, 'error');
     }
 
     $('add-path-stage').addEventListener('click', () => addStage());
 
-    function save(force) {
+    async function save(force) {
         const title = $('path-name').value.trim(),
             desc = $('path-description-input').value.trim();
 
@@ -123,46 +144,46 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const cat = $('path-category-select').value;
 
-        const path = Object.assign(
-            {},
-            old || { id: LS.id() },
-            {
-                title,
-                description: desc,
-                goal: $('path-goal-input').value.trim(),
-                categoryKey: cat,
-                category: ({
-                    'learning': 'Learning & Focus',
-                    'creative': 'Creative & Digital Skills',
-                    'healthy': 'Healthy Habits'
-                })[cat],
-                duration: $('path-duration-input').value.trim() || '14 days',
-                status: force || $('path-status-input').value,
-                challengeIds: ids,
-                stages,
-                icon: cat === 'learning' ? '📚' : cat === 'creative' ? '🎨' : '🌱',
-                art: cat === 'learning'
-                    ? 'assets/images/illustrations/reading.svg'
-                    : cat === 'creative'
-                        ? 'assets/images/illustrations/creative.svg'
-                        : 'assets/images/illustrations/healthy.svg'
+        const payload = {
+            id: old ? old.id : '',
+            title,
+            description: desc,
+            goal: $('path-goal-input').value.trim(),
+            categoryKey: cat,
+            category: ({
+                'learning': 'Learning & Focus',
+                'creative': 'Creative & Digital Skills',
+                'healthy': 'Healthy Habits'
+            })[cat] || 'Learning & Focus',
+            duration: $('path-duration-input').value.trim() || '14 days',
+            status: force || $('path-status-input').value,
+            challengeIds: ids,
+            stages,
+            icon: cat === 'learning' ? '📚' : cat === 'creative' ? '🎨' : '🌱',
+            art: cat === 'learning'
+                ? 'assets/images/illustrations/reading.svg'
+                : cat === 'creative'
+                    ? 'assets/images/illustrations/creative.svg'
+                    : 'assets/images/illustrations/healthy.svg'
+        };
+
+        try {
+            const res = await fetch('../index.php?page=api-growth-paths', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+
+            if (!data.success) {
+                throw new Error(data.message || 'Failed to save Growth Path.');
             }
-        );
 
-        const arr = LevelUpData.getPaths(),
-            ix = arr.findIndex(p => p.id === path.id);
-
-        if (ix >= 0) {
-            arr[ix] = path;
-        } else {
-            arr.unshift(path);
+            LevelUpUI.toast('Growth Path saved.');
+            setTimeout(() => location.href = 'growth-paths.html', 450);
+        } catch (err) {
+            LevelUpUI.toast(err.message, 'error');
         }
-
-        LevelUpData.setPaths(arr);
-
-        LevelUpUI.toast('Growth Path saved.');
-
-        setTimeout(() => location.href = 'growth-paths.html', 450);
     }
 
     $('path-builder-form').addEventListener('submit', e => {
