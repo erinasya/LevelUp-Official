@@ -1,6 +1,7 @@
 (function () {
     const ENROLLMENTS_API = 'index.php?page=api-enrollments';
     const SESSION_NOTES_API = 'index.php?page=api-session-notes';
+    const PROGRESS_API = 'index.php?page=api-progress';
 
     function currentUser() {
         const session = LevelUpAuth.currentSession();
@@ -254,6 +255,51 @@
 
         await syncSessionNotesFromDB(challengeId);
         return json.data;
+    }
+
+        /**
+     * Ambil total XP dan achievement user dari MySQL lalu salin ke cache frontend
+     */
+    async function syncProgressFromDB() {
+        const user = currentUser();
+        if (!user || user.role === 'admin') return null;
+
+        try {
+            const res = await fetch(PROGRESS_API, {
+                method: 'GET',
+                credentials: 'same-origin'
+            });
+
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+
+            const json = await res.json();
+            if (!json.success || !json.data) return null;
+
+            LevelUpData.setXP(Number(json.data.totalXp) || 0);
+
+            const others = LS.get('earnedAchievements', []).filter(
+                a => String(a.userId) !== String(user.id)
+            );
+
+            const mine = (json.data.achievements || []).map(a => ({
+                id: `db-${user.id}-${a.achievementId}`,
+                userId: user.id,
+                achievementId: a.achievementId,
+                challengeId: a.challengeId,
+                earnedAt: a.earnedAt
+                    ? String(a.earnedAt).replace(' ', 'T')
+                    : new Date().toISOString()
+            }));
+
+            LS.set('earnedAchievements', others.concat(mine));
+
+            return json.data;
+        } catch (err) {
+            console.warn('[LevelUpProgression] Gagal sinkronisasi XP dari MySQL:', err);
+            return null;
+        }
     }
 
     function enrollment(challengeId) {
@@ -535,10 +581,12 @@
         document.addEventListener('DOMContentLoaded', () => {
             syncEnrollmentsFromDB();
             syncSessionNotesFromDB();
+            syncProgressFromDB();
         });
     } else {
         syncEnrollmentsFromDB();
         syncSessionNotesFromDB();
+        syncProgressFromDB();
     }
 
     window.LevelUpProgression = {
@@ -548,6 +596,7 @@
         updateEnrollment,
         syncEnrollmentsFromDB,
         syncSessionNotesFromDB,
+        syncProgressFromDB,
         saveSessionNoteToDB,
         awardAchievement,
         approveSubmission,
