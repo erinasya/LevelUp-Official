@@ -262,7 +262,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             LevelUpUI.toast(msg);
-            setTimeout(() => location.href = 'submissions.html', 900);
+            setTimeout(() => location.href = LevelUpUI.rootPrefix() + 'index.php?page=admin-submissions', 900);
         } catch (err) {
             LevelUpUI.toast(err.message || 'The decision could not be saved.', 'error');
             saving = false;

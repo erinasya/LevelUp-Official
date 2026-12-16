@@ -180,7 +180,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             LevelUpUI.toast('Growth Path saved.');
-            setTimeout(() => location.href = 'growth-paths.html', 450);
+            setTimeout(() => location.href = LevelUpUI.rootPrefix() + 'index.php?page=admin-growth-paths', 450);
         } catch (err) {
             LevelUpUI.toast(err.message, 'error');
         }

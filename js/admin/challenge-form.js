@@ -145,7 +145,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             LevelUpUI.toast('Challenge saved successfully.');
-            setTimeout(() => location.href = 'challenges.html', 450);
+            setTimeout(() => location.href = LevelUpUI.rootPrefix() + 'index.php?page=admin-challenges', 450);
             return true;
         } catch (err) {
             LevelUpUI.toast(err.message, 'error');

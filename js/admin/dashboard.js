@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', async () => {
-    await Promise.all([LevelUpData.syncChallengesFromDB(), LevelUpData.syncPathsFromDB(), fetch('index.php?page=api-admin-submissions',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success){const list=Array.isArray(j.data)?j.data:(Array.isArray(j.submissions)?j.submissions:null);if(list)LS.set('submissions',list);}}).catch(()=>{}), fetch('index.php?page=api-review-history',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success&&Array.isArray(j.history))LS.set('reviewHistory',j.history);}).catch(()=>{})]);
+    await Promise.all([LevelUpData.syncChallengesFromDB(), LevelUpData.syncPathsFromDB(), fetch(LevelUpUI.rootPrefix()+'index.php?page=api-admin-submissions',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success){const list=Array.isArray(j.data)?j.data:(Array.isArray(j.submissions)?j.submissions:null);if(list)LS.set('submissions',list);}}).catch(()=>{}), fetch(LevelUpUI.rootPrefix()+'index.php?page=api-review-history',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j&&j.success&&Array.isArray(j.history))LS.set('reviewHistory',j.history);}).catch(()=>{})]);
     // 1. Ambil data dari sistem LevelUpData
     const cs = LevelUpData.getChallenges() || [];
     const paths = LevelUpData.getPaths() || [];
