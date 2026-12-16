@@ -108,6 +108,10 @@ class SessionNoteModel {
             $params[':id'] = $generatedId;
         }
 
+        if (isset($cols['challenge_id']) && ($challengeId === null || trim((string) $challengeId) === '') && ($cols['challenge_id']['Null'] ?? 'YES') === 'NO') {
+            $challengeId = 'general';
+        }
+
         if (isset($cols['challenge_id']) && $challengeId !== null) {
             $fields[] = 'challenge_id';
             $placeholders[] = ':challenge_id';
@@ -139,6 +143,14 @@ class SessionNoteModel {
             implode(', ', $fields),
             implode(', ', $placeholders)
         );
+        if (!isset($cols['id'])) {
+            $updateParts = ["{$textCol} = :note_text_update"];
+            $params[':note_text_update'] = trim($noteText);
+            if (isset($cols['updated_at'])) {
+                $updateParts[] = "updated_at = NOW()";
+            }
+            $sql .= " ON DUPLICATE KEY UPDATE " . implode(', ', $updateParts);
+        }
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
