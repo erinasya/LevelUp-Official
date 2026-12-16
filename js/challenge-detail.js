@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await Promise.all([LevelUpData.syncChallengesFromDB(), LevelUpProgression.syncEnrollmentsFromDB ? LevelUpProgression.syncEnrollmentsFromDB() : Promise.resolve()]);
     const id = new URLSearchParams(location.search).get('id') || 'reading-01';
     const c = LevelUpData.challengeById(id) || LevelUpData.getChallenges()[0];
     const user = LevelUpProgression.currentUser();
@@ -54,7 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const link = document.getElementById('detail-bottom-cta');
 
-    location.href = `index.php?page=challenge-session&id=${encodeURIComponent(c.id)}`;
+    link.href = `index.php?page=challenge-session&id=${encodeURIComponent(c.id)}`;
     link.textContent = enroll ? 'Continue Session ↗' : 'Start Session ↗';
     link.classList.toggle('hidden', locked || isDone);
 
@@ -63,13 +64,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (e) {
             LevelUpUI.toast('Successfully joined the challenge.');
-            location.href = `challenge-session.html?id=${c.id}`;
+            location.href = `index.php?page=challenge-session&id=${c.id}`;
         }
     });
 
     if (isDone) {
         link.textContent = 'View Progress ↗';
-        link.href = 'progress.html';
+        link.href = 'index.php?page=progress';
         link.classList.remove('hidden');
     }
 });

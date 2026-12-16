@@ -480,6 +480,8 @@
 
         getPaths: () => LS.get('paths', []),
         setPaths: v => LS.set('paths', v),
+        syncChallengesFromDB: async () => { try { const r = await fetch('index.php?page=api-challenges', { credentials: 'same-origin' }); const j = await r.json(); if (j && j.success && Array.isArray(j.challenges)) { LS.set('challenges', j.challenges); return j.challenges; } } catch (e) { console.warn(e); } return LS.get('challenges', []); },
+        syncPathsFromDB: async () => { try { const r = await fetch('index.php?page=api-growth-paths', { credentials: 'same-origin' }); const j = await r.json(); if (j && j.success && Array.isArray(j.paths)) { LS.set('paths', j.paths); return j.paths; } } catch (e) { console.warn(e); } return LS.get('paths', []); },
 
         getAchievements: () => LS.get('achievements', []),
 

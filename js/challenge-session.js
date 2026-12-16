@@ -1,5 +1,6 @@
 document.addEventListener('DOMContentLoaded', async () => {
     const user = LevelUpProgression.currentUser();
+    await LevelUpData.syncChallengesFromDB();
     const id = new URLSearchParams(location.search).get('id') || 'reading-01';
     const c = LevelUpData.challengeById(id) || LevelUpData.getChallenges()[0];
 

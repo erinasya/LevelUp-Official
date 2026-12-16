@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await Promise.all([LevelUpData.syncChallengesFromDB(), LevelUpData.syncPathsFromDB()]);
     const searchInput = document.getElementById('challenge-search');
     const difficultyFilter = document.getElementById('difficulty-filter');
     const durationFilter = document.getElementById('duration-filter');
@@ -183,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     <a
                         class="btn btn-secondary"
-                        href="growth-path.html?id=${encodeURIComponent(path.id)}"
+                        href="index.php?page=growth-path&id=${encodeURIComponent(path.id)}"
                     >
                         View Journey ↗
                     </a>
