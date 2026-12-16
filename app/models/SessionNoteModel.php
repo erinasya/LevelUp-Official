@@ -77,7 +77,7 @@ class SessionNoteModel {
             $params[':challenge_id'] = $challengeId;
         }
 
-        $sql .= " ORDER BY {$orderCol} DESC, id DESC";
+        $sql .= isset($cols['id']) ? " ORDER BY {$orderCol} DESC, id DESC" : " ORDER BY {$orderCol} DESC";
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
