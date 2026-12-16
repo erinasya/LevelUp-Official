@@ -1,14 +1,22 @@
+document.addEventListener('DOMContentLoaded', async () => {
+    const API = LevelUpAuth.rootPrefix() + 'index.php?page=api-admin-submissions';
+    const esc = v => LevelUpUI.escapeHTML(v == null ? '' : String(v));
 
-document.addEventListener('DOMContentLoaded', () => {
     const search = document.getElementById('submission-search'),
         filter = document.getElementById('submission-filter'),
         priority = document.getElementById('submission-priority'),
         tbody = document.getElementById('submission-queue-table'),
         empty = document.getElementById('submission-queue-empty');
 
-    function render() {
-        const all = LevelUpData.getSubmissions();
+    let all = [];
 
+    function showEmpty(title, text, actionHTML) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        empty.innerHTML = LevelUpUI.emptyState(title, text, actionHTML || '');
+    }
+
+    function render() {
         for (const [id, status] of [
             ['queue-pending', 'pending'],
             ['queue-needs-review', 'needs-review'],
@@ -19,14 +27,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 all.filter(s => s.status === status).length;
         }
 
-        let list = all.filter(s => {
-            const u = LevelUpData.getUsers().find(x => x.id === s.userId);
-            const c = LevelUpData.challengeById(s.challengeId);
+        const q = search.value.toLowerCase();
 
-            return (`${s.id} ${u?.name || ''} ${c?.title || ''}`)
+        let list = all.filter(s =>
+            (`${s.id} ${s.userName || ''} ${s.challengeTitle || ''}`)
                 .toLowerCase()
-                .includes(search.value.toLowerCase());
-        });
+                .includes(q)
+        );
 
         if (filter.value !== 'all') {
             list = list.filter(s => s.status === filter.value);
@@ -36,43 +43,30 @@ document.addEventListener('DOMContentLoaded', () => {
             list = list.filter(s => (s.risk || 'normal') === priority.value);
         }
 
-        list.sort((a, b) =>
-            ({
-                'needs-review': 0,
-                pending: 1,
-                approved: 2,
-                rejected: 3
-            }[a.status] ?? 4) -
-            ({
-                'needs-review': 0,
-                pending: 1,
-                approved: 2,
-                rejected: 3
-            }[b.status] ?? 4)
-        );
+        const order = { 'needs-review': 0, pending: 1, approved: 2, rejected: 3 };
+        list.sort((a, b) => (order[a.status] ?? 4) - (order[b.status] ?? 4));
 
         tbody.innerHTML = list.map(s => {
-            const u = LevelUpData.getUsers().find(x => x.id === s.userId),
-                c = LevelUpData.challengeById(s.challengeId);
+            const c = LevelUpData.challengeById(s.challengeId);
 
             return `
                 <tr>
                     <td>
-                        <div class="table-title">${LevelUpUI.escapeHTML(s.id.slice(-8))}</div>
-                        <div class="table-sub">${LevelUpUI.escapeHTML(u?.name || 'User')}</div>
+                        <div class="table-title">#${esc(s.id)}</div>
+                        <div class="table-sub">${esc(s.userName || 'User')}</div>
                     </td>
                     <td>
-                        <div class="table-title">${LevelUpUI.escapeHTML(c?.title || 'Challenge')}</div>
-                        <div class="table-sub">${c?.category || ''}</div>
+                        <div class="table-title">${esc(s.challengeTitle || 'Challenge')}</div>
+                        <div class="table-sub">${esc(s.challengeCategory || '')}</div>
                     </td>
-                    <td>${LevelUpUI.escapeHTML(c?.proofType || '—')}</td>
-                    <td>${LevelUpUI.formatDate(s.submittedAt)}</td>
+                    <td>${esc(c?.proofType || '—')}</td>
+                    <td>${esc(LevelUpUI.formatDate(String(s.submittedAt || '').replace(' ', 'T')))}</td>
                     <td>${LevelUpUI.statusBadge(s.status)}</td>
                     <td>
                         <span class="priority-label">${s.risk === 'attention' ? '⚠ Needs Attention' : 'Normal'}</span>
                     </td>
                     <td>
-                        <a class="btn btn-primary btn-sm" href="submission-detail.html?id=${s.id}">Review ↗</a>
+                        <a class="btn btn-primary btn-sm" href="submission-detail.html?id=${encodeURIComponent(s.id)}">Review ↗</a>
                     </td>
                 </tr>
             `;
@@ -97,6 +91,37 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     [search, filter, priority].forEach(e => e.addEventListener('input', render));
+
+    // Muat antrean dari MySQL
+    try {
+        const res = await fetch(API, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' }
+        });
+
+        let json = null;
+        try {
+            json = await res.json();
+        } catch (err) {
+            json = null;
+        }
+
+        if (res.status === 401 || res.status === 403) {
+            showEmpty('Admin access required', 'Please sign in with an admin account to view this queue.');
+            return;
+        }
+
+        if (!res.ok || !json || !json.success || !Array.isArray(json.data)) {
+            throw new Error(json?.message || `HTTP ${res.status}`);
+        }
+
+        all = json.data;
+    } catch (err) {
+        console.warn('[admin/submissions] gagal memuat antrean:', err);
+        showEmpty('Could not load submissions', 'Something went wrong while loading the queue. Please refresh the page.');
+        return;
+    }
 
     render();
 });
