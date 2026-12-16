@@ -162,4 +162,268 @@ class SubmissionModel {
             throw $e;
         }
     }
+
+    // ==================== BAGIAN ADMIN ====================
+
+    /** Cek role admin langsung ke database (bukan hanya dari session). */
+    public function isAdmin(int $userId): bool {
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM users WHERE id = :id AND role = 'admin' AND is_active = 1 LIMIT 1"
+        );
+        $stmt->execute([':id' => $userId]);
+        return (bool) $stmt->fetchColumn();
+    }
+
+    private function formatAdmin(array $r): array {
+        return [
+            'id'              => (string) $r['id'],
+            'userId'          => (string) $r['user_id'],
+            'userName'        => $r['user_name'],
+            'userEmail'       => $r['user_email'] ?? null,
+            'challengeId'     => $r['challenge_id'],
+            'challengeTitle'  => $r['challenge_title'],
+            'challengeCategory' => $r['challenge_category'],
+            'attemptNumber'   => (int) $r['attempt_number'],
+            'filename'        => $r['original_filename'],
+            'reflection'      => $r['reflection'] ?? null,
+            'extra'           => $r['extra_text'] ?? null,
+            'status'          => $r['status'],
+            'risk'            => $r['risk'],
+            'submittedAt'     => $r['submitted_at'],
+            'reviewReason'    => $r['review_reason'] ?? null,
+            'reviewedAt'      => $r['reviewed_at'] ?? null,
+            'fileUploaded'    => ($r['stored_path'] ?? null) !== null,
+        ];
+    }
+
+    /** Daftar semua submission untuk antrean admin. */
+    public function listForAdmin(): array {
+        $stmt = $this->db->query(
+            'SELECT s.id, s.user_id, u.name AS user_name,
+                    s.challenge_id, c.title AS challenge_title, c.category AS challenge_category,
+                    s.attempt_number, s.original_filename, s.stored_path,
+                    s.status, s.risk, s.submitted_at
+             FROM submissions s
+             INNER JOIN users u ON u.id = s.user_id
+             INNER JOIN challenges c ON c.id = s.challenge_id
+             ORDER BY s.submitted_at DESC, s.id DESC
+             LIMIT 500'
+        );
+        return array_map([$this, 'formatAdmin'], $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** Detail satu submission beserta riwayat keputusan. */
+    public function getForAdmin(string $submissionId): ?array {
+        $stmt = $this->db->prepare(
+            'SELECT s.id, s.user_id, u.name AS user_name, u.email AS user_email,
+                    s.challenge_id, c.title AS challenge_title, c.category AS challenge_category,
+                    s.attempt_number, s.original_filename, s.stored_path,
+                    s.reflection, s.extra_text, s.status, s.risk,
+                    s.submitted_at, s.reviewed_at, s.review_reason
+             FROM submissions s
+             INNER JOIN users u ON u.id = s.user_id
+             INNER JOIN challenges c ON c.id = s.challenge_id
+             WHERE s.id = :id LIMIT 1'
+        );
+        $stmt->execute([':id' => $submissionId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+
+        $data = $this->formatAdmin($row);
+
+        $h = $this->db->prepare(
+            'SELECT h.decision, h.reason, h.created_at, r.name AS reviewer_name
+             FROM review_history h
+             LEFT JOIN users r ON r.id = h.reviewer_id
+             WHERE h.submission_id = :id
+             ORDER BY h.created_at DESC, h.id DESC'
+        );
+        $h->execute([':id' => $submissionId]);
+        $data['history'] = array_map(function ($x) {
+            return [
+                'decision'     => $x['decision'],
+                'reason'       => $x['reason'],
+                'at'           => $x['created_at'],
+                'reviewerName' => $x['reviewer_name'],
+            ];
+        }, $h->fetchAll(PDO::FETCH_ASSOC));
+
+        return $data;
+    }
+
+    /**
+     * Admin menyetujui atau menolak submission. Semua langkah dalam satu transaksi.
+     * Return ['ok' => true, 'data' => [...]] atau ['ok' => false, 'status' => 404|409, 'message' => '...'].
+     */
+    public function review(int $submissionId, int $reviewerId, string $decision, string $reason): array {
+        try {
+            $this->db->beginTransaction();
+
+            // Kunci baris submission supaya dua admin tidak memutuskan bersamaan
+            $stmt = $this->db->prepare(
+                'SELECT id, user_id, challenge_id, status FROM submissions WHERE id = :id FOR UPDATE'
+            );
+            $stmt->execute([':id' => $submissionId]);
+            $sub = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$sub) {
+                $this->db->rollBack();
+                return ['ok' => false, 'status' => 404, 'message' => 'Submission tidak ditemukan.'];
+            }
+
+            if (in_array($sub['status'], ['approved', 'rejected'], true)) {
+                $this->db->rollBack();
+                return ['ok' => false, 'status' => 409, 'message' => 'Submission ini sudah memiliki keputusan final.'];
+            }
+
+            $userId = (int) $sub['user_id'];
+            $challengeId = $sub['challenge_id'];
+
+            $upd = $this->db->prepare(
+                'UPDATE submissions
+                 SET status = :status, reviewed_at = NOW(), reviewer_id = :reviewer, review_reason = :reason
+                 WHERE id = :id'
+            );
+            $upd->execute([
+                ':status'   => $decision,
+                ':reviewer' => $reviewerId,
+                ':reason'   => $reason,
+                ':id'       => $submissionId,
+            ]);
+
+            $hist = $this->db->prepare(
+                'INSERT INTO review_history (submission_id, reviewer_id, decision, reason)
+                 VALUES (:sid, :rid, :decision, :reason)'
+            );
+            $hist->execute([
+                ':sid'      => $submissionId,
+                ':rid'      => $reviewerId,
+                ':decision' => $decision,
+                ':reason'   => $reason,
+            ]);
+
+            $xpAwarded = 0;
+            $earned = [];
+
+            if ($decision === 'approved') {
+                // Enrollment selesai
+                $enr = $this->db->prepare(
+                    "UPDATE enrollments SET status = 'completed', progress = 100
+                     WHERE user_id = :uid AND challenge_id = :cid"
+                );
+                $enr->execute([':uid' => $userId, ':cid' => $challengeId]);
+
+                // XP challenge: sekali per user per challenge (dijaga unique key)
+                $ch = $this->db->prepare('SELECT title, xp_reward FROM challenges WHERE id = :cid');
+                $ch->execute([':cid' => $challengeId]);
+                $challenge = $ch->fetch(PDO::FETCH_ASSOC);
+                $xp = (int) ($challenge['xp_reward'] ?? 0);
+
+                if ($xp > 0) {
+                    $ins = $this->db->prepare(
+                        "INSERT INTO xp_transactions (user_id, points, source_type, source_id, description)
+                         VALUES (:uid, :points, 'challenge', :sid, :descr)
+                         ON DUPLICATE KEY UPDATE points = points"
+                    );
+                    $ins->execute([
+                        ':uid'    => $userId,
+                        ':points' => $xp,
+                        ':sid'    => $challengeId,
+                        ':descr'  => 'Challenge approved: ' . ($challenge['title'] ?? $challengeId),
+                    ]);
+                    if ($ins->rowCount() === 1) {
+                        $xpAwarded += $xp;
+                    }
+                }
+
+                // Achievement: yang terbuka setelah challenge ini selesai (lewat prasyarat)
+                $cand = $this->db->prepare(
+                    "SELECT a.id, a.title, a.xp_reward
+                     FROM achievements a
+                     INNER JOIN challenges c ON c.id = a.unlock_challenge_id
+                     WHERE a.status = 'active' AND c.prerequisite_challenge_id = :cid"
+                );
+                $cand->execute([':cid' => $challengeId]);
+                $candidates = $cand->fetchAll(PDO::FETCH_ASSOC);
+
+                // first-step: approval pertama milik user ini
+                $cnt = $this->db->prepare(
+                    "SELECT COUNT(*) FROM submissions WHERE user_id = :uid AND status = 'approved'"
+                );
+                $cnt->execute([':uid' => $userId]);
+                if ((int) $cnt->fetchColumn() === 1) {
+                    $fs = $this->db->prepare(
+                        "SELECT id, title, xp_reward FROM achievements WHERE id = 'first-step' AND status = 'active'"
+                    );
+                    $fs->execute();
+                    $first = $fs->fetch(PDO::FETCH_ASSOC);
+                    if ($first) {
+                        $candidates[] = $first;
+                    }
+                }
+
+                $seen = [];
+                foreach ($candidates as $a) {
+                    if (isset($seen[$a['id']])) {
+                        continue;
+                    }
+                    $seen[$a['id']] = true;
+
+                    $ua = $this->db->prepare(
+                        'INSERT INTO user_achievements (user_id, achievement_id, challenge_id)
+                         VALUES (:uid, :aid, :cid)
+                         ON DUPLICATE KEY UPDATE id = id'
+                    );
+                    $ua->execute([':uid' => $userId, ':aid' => $a['id'], ':cid' => $challengeId]);
+
+                    if ($ua->rowCount() === 1) {
+                        $bonus = (int) $a['xp_reward'];
+                        if ($bonus > 0) {
+                            $bx = $this->db->prepare(
+                                "INSERT INTO xp_transactions (user_id, points, source_type, source_id, description)
+                                 VALUES (:uid, :points, 'achievement', :sid, :descr)
+                                 ON DUPLICATE KEY UPDATE points = points"
+                            );
+                            $bx->execute([
+                                ':uid'    => $userId,
+                                ':points' => $bonus,
+                                ':sid'    => $a['id'],
+                                ':descr'  => 'Achievement: ' . $a['title'],
+                            ]);
+                            if ($bx->rowCount() === 1) {
+                                $xpAwarded += $bonus;
+                            }
+                        }
+                        $earned[] = ['id' => $a['id'], 'title' => $a['title']];
+                    }
+                }
+            }
+
+            $tot = $this->db->prepare(
+                'SELECT COALESCE(SUM(points), 0) FROM xp_transactions WHERE user_id = :uid'
+            );
+            $tot->execute([':uid' => $userId]);
+            $totalXp = (int) $tot->fetchColumn();
+
+            $this->db->commit();
+
+            return [
+                'ok' => true,
+                'data' => [
+                    'submission'   => $this->getForAdmin((string) $submissionId),
+                    'xpAwarded'    => $xpAwarded,
+                    'totalXp'      => $totalXp,
+                    'level'        => intdiv($totalXp, 250) + 1,
+                    'achievements' => $earned,
+                ],
+            ];
+        } catch (PDOException $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
 }

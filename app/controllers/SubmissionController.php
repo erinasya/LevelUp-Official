@@ -266,4 +266,115 @@ class SubmissionController {
         header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . "; filename*=UTF-8''" . rawurlencode($downloadName));
         readfile($path);
     }
+
+    // ==================== BAGIAN ADMIN ====================
+
+    /** Endpoint admin: GET daftar/detail, POST keputusan approve/reject. */
+    public function handleAdminRequest(): void {
+        header('Content-Type: application/json; charset=utf-8');
+
+        $userId = $_SESSION['user_id'] ?? ($_SESSION['user']['id'] ?? null);
+        if (!$userId) {
+            $this->respond(401, ['success' => false, 'message' => 'Unauthorized. Silakan login terlebih dahulu.']);
+            return;
+        }
+        $userId = (int) $userId;
+
+        try {
+            $model = new SubmissionModel();
+
+            // Role dicek ke database, bukan hanya dari session atau JavaScript
+            if (!$model->isAdmin($userId)) {
+                $this->respond(403, ['success' => false, 'message' => 'Akses ditolak. Khusus admin.']);
+                return;
+            }
+
+            $method = $_SERVER['REQUEST_METHOD'];
+            if ($method === 'GET') {
+                $this->adminIndex($model);
+            } elseif ($method === 'POST') {
+                $this->adminReview($model, $userId);
+            } else {
+                header('Allow: GET, POST');
+                $this->respond(405, ['success' => false, 'message' => 'Method not allowed']);
+            }
+        } catch (Throwable $e) {
+            error_log('LevelUp admin submission error: ' . $e->getMessage());
+            $this->respond(500, ['success' => false, 'message' => 'Terjadi kesalahan pada server.']);
+        }
+    }
+
+    private function adminIndex(SubmissionModel $model): void {
+        $id = $_GET['id'] ?? null;
+
+        if ($id === null) {
+            $this->respond(200, ['success' => true, 'data' => $model->listForAdmin()]);
+            return;
+        }
+
+        if (!$this->validId($id)) {
+            $this->respond(400, ['success' => false, 'message' => 'ID submission tidak valid.']);
+            return;
+        }
+
+        $row = $model->getForAdmin($id);
+        if (!$row) {
+            $this->respond(404, ['success' => false, 'message' => 'Submission tidak ditemukan.']);
+            return;
+        }
+
+        $this->respond(200, ['success' => true, 'data' => $row]);
+    }
+
+    private function adminReview(SubmissionModel $model, int $adminId): void {
+        $raw = (string) file_get_contents('php://input');
+        if (strlen($raw) > 8192) {
+            $this->respond(413, ['success' => false, 'message' => 'Permintaan terlalu besar.']);
+            return;
+        }
+
+        $input = json_decode($raw, true);
+        if (!is_array($input)) {
+            $this->respond(400, ['success' => false, 'message' => 'Data keputusan tidak valid.']);
+            return;
+        }
+
+        $sid = $input['submission_id'] ?? null;
+        if (is_int($sid)) {
+            $sid = (string) $sid;
+        }
+        $decision = $input['decision'] ?? null;
+        $reasonRaw = $input['reason'] ?? '';
+
+        if (!$this->validId($sid) || !in_array($decision, ['approved', 'rejected'], true) || !is_string($reasonRaw)) {
+            $this->respond(400, ['success' => false, 'message' => 'Data keputusan tidak valid.']);
+            return;
+        }
+
+        $reason = trim($reasonRaw);
+        if ($this->strLen($reason) > 2000) {
+            $this->respond(400, ['success' => false, 'message' => 'Alasan maksimal 2000 karakter.']);
+            return;
+        }
+        if ($decision === 'rejected' && $reason === '') {
+            $this->respond(400, ['success' => false, 'message' => 'Alasan wajib diisi saat menolak submission.']);
+            return;
+        }
+        if ($decision === 'approved' && $reason === '') {
+            $reason = 'Submission meets the criteria.';
+        }
+
+        $result = $model->review((int) $sid, $adminId, $decision, $reason);
+
+        if (!$result['ok']) {
+            $this->respond($result['status'], ['success' => false, 'message' => $result['message']]);
+            return;
+        }
+
+        $this->respond(200, [
+            'success' => true,
+            'message' => $decision === 'approved' ? 'Submission disetujui.' : 'Submission ditolak.',
+            'data' => $result['data'],
+        ]);
+    }
 }

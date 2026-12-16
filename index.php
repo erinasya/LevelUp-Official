@@ -136,6 +136,12 @@ switch ($page) {
         $submissionController->handleRequest();
         exit;
 
+    case 'api-admin-submissions':
+        require_once __DIR__ . '/app/controllers/SubmissionController.php';
+        $adminSubmissionController = new SubmissionController();
+        $adminSubmissionController->handleAdminRequest();
+        exit;
+
     default:
         http_response_code(404);
         echo "<h2>404 - Halaman tidak ditemukan</h2><a href='index.php?page=home'>Kembali ke Beranda</a>";
