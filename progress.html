@@ -28,20 +28,23 @@
             ></aside>
 
             <main class="page-content" id="page-content">
-                <div class="page-heading">
-                    <div>
-                        <span class="eyebrow">YOUR ACTIVITY</span>
-                        <h1>My Progress</h1>
-                        <p>
-                            See your active activity, proof status, and what you can continue next.
-                        </p>
-                    </div>
-
+            <div class="page-heading">
+                <div>
+                    <span class="eyebrow">YOUR ACTIVITY</span>
+                    <h1>My Progress</h1>
+                    <p>
+                        See your active activity, proof status, and what you can continue next.
+                    </p>
+                </div>
+                <div class="heading-actions">
+                    <button type="button" class="btn btn-secondary" onclick="LevelUpCSV.exportUserProgress()">
+                        Export CSV
+                    </button>
                     <a href="challenges.html" class="btn btn-primary">
-                        Find a Challenge ↗
+                        Find a Challenge
                     </a>
                 </div>
-
+            </div>
                 <section class="grid grid-4">
                     <article class="card stat-card card-blue">
                         <div class="stat-label">IN PROGRESS</div>
@@ -125,11 +128,12 @@
         aria-live="polite"
     ></div>
 
-    <script defer src="js/storage.js"></script>
+   <script defer src="js/storage.js"></script>
     <script defer src="js/data.js"></script>
     <script defer src="js/auth.js"></script>
     <script defer src="js/ui.js"></script>
     <script defer src="js/progression.js"></script>
+    <script defer src="js/export-csv.js"></script>
     <script defer src="js/progress.js"></script>
 </body>
 </html>

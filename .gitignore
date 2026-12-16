@@ -1,0 +1,13 @@
+# Kredensial database lokal
+app/config/Database.php
+.env
+
+# File upload user
+uploads/*
+!uploads/.gitkeep
+!uploads/.htaccess
+
+# Sistem & editor
+.vscode/
+.DS_Store
+Thumbs.db

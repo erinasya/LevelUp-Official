@@ -1,4 +1,4 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     const s = LevelUpAuth.currentSession();
     const listEl = document.getElementById('progress-list');
     const empty = document.getElementById('progress-empty');
@@ -9,11 +9,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const user = s.userId;
 
         const ens = LevelUpData.getEnrollments().filter(
-            e => e.userId === user
+            e => String(e.userId) === String(user)
         );
 
         const subs = LevelUpData.getSubmissions().filter(
-            x => x.userId === user
+            x => String(x.userId) === String(user)
         );
 
         // --- 1. ACTIVE DATA ---
@@ -56,7 +56,6 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('progress-completed-count').textContent = totalCompleted;
         document.getElementById('progress-pending-count').textContent = pendingCount;
         document.getElementById('progress-rejected-count').textContent = rejectedCount;
-
 
         // --- UPDATE STATS CARDS REAL-TIME ---
         const blueCard = document.querySelector('.card-blue');
@@ -141,7 +140,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-
         // --- RENDER CHALLENGE LIST ---
         let items = [];
 
@@ -204,12 +202,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     : (x.e?.progress || 0);
 
                 const action = x.status === 'in-progress'
-                    ? `<a class="btn btn-primary btn-sm" href="challenge-session.html?id=${x.c.id}">Continue</a>`
+                    ? `<a class="btn btn-primary btn-sm" href="index.php?page=challenge-session&id=${x.c.id}">Continue</a>`
                     : x.status === 'pending' || x.status === 'needs-review'
-                        ? `<a class="btn btn-secondary btn-sm" href="submission-status.html?id=${x.submission?.id || ''}">View Status</a>`
+                        ? `<a class="btn btn-secondary btn-sm" href="index.php?page=submission-status&id=${x.submission?.id || ''}">View Status</a>`
                         : x.status === 'rejected'
-                            ? `<a class="btn btn-secondary btn-sm" href="proof-submission.html?id=${x.c.id}">Revise</a>`
-                            : `<a class="btn btn-secondary btn-sm" href="challenge-detail.html?id=${x.c.id}">Details</a>`;
+                            ? `<a class="btn btn-secondary btn-sm" href="index.php?page=proof-submission&id=${x.c.id}">Revise</a>`
+                            : `<a class="btn btn-secondary btn-sm" href="index.php?page=challenge-detail&id=${x.c.id}">Details</a>`;
 
                 return `<article class="progress-item"><div class="item-icon" style="background:${x.c.categoryKey === 'learning' ? '#F0E6F6' : x.c.categoryKey === 'creative' ? '#FFF0E6' : '#E7F2E7'}">${x.c.icon}</div><div><div class="between"><h3>${LevelUpUI.escapeHTML(x.c.title)}</h3>${LevelUpUI.statusBadge(x.status)}</div><p>${x.c.category} · ${x.c.duration}</p><div class="progress-meta" style="margin-top:8px"><span>Progress</span><strong>${pct}%</strong></div><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div></div><div class="item-end">${action}</div></article>`;
             })
@@ -221,7 +219,7 @@ document.addEventListener('DOMContentLoaded', () => {
             empty.innerHTML = LevelUpUI.emptyState(
                 'No results found',
                 'Try changing your filters or start a new challenge.',
-                '<a href="challenges.html" class="btn btn-primary">Explore Challenges</a>'
+                '<a href="index.php?page=challenges" class="btn btn-primary">Explore Challenges</a>'
             );
         }
     }
@@ -230,4 +228,9 @@ document.addEventListener('DOMContentLoaded', () => {
     filter.addEventListener('change', render);
 
     render();
+
+    if (window.LevelUpProgression && LevelUpProgression.syncEnrollmentsFromDB) {
+        await LevelUpProgression.syncEnrollmentsFromDB();
+        render();
+    }
 });

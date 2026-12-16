@@ -1,0 +1,3 @@
+# Semua akses langsung ke folder ini diblokir.
+# File hanya boleh dibuka lewat index.php?page=api-submissions&action=file&id=...
+Require all denied

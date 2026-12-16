@@ -1,13 +1,19 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     const user = LevelUpProgression.currentUser();
     const id = new URLSearchParams(location.search).get('id') || 'reading-01';
     const c = LevelUpData.challengeById(id) || LevelUpData.getChallenges()[0];
+
+    // Tarik data enrollment & catatan terbaru dari MySQL sebelum merender UI
+    await Promise.all([
+        LevelUpProgression.syncEnrollmentsFromDB(),
+        LevelUpProgression.syncSessionNotesFromDB(c.id)
+    ]);
 
     let en = LevelUpData.enrollmentFor(user?.id, c.id) ||
         LevelUpProgression.createEnrollment(c.id);
 
     if (!en) {
-        setTimeout(() => location.href = `challenge-detail.html?id=${c.id}`, 500);
+        setTimeout(() => location.href = `index.php?page=challenge-detail&id=${c.id}`, 500);
         return;
     }
 
@@ -30,7 +36,6 @@ document.addEventListener('DOMContentLoaded', () => {
         .join('');
 
     const noteInput = document.getElementById('session-note');
-
     noteInput.value =
         LS.get('sessionNotes', {})[`${user.id}:${c.id}`] || '';
 
@@ -114,7 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
         );
 
         document.getElementById('go-submit').href =
-            pct === 100 ? `proof-submission.html?id=${c.id}` : '#';
+            pct === 100 ? `index.php?page=proof-submission&id=${c.id}` : '#';
 
         taskRoot.querySelectorAll('[data-task-index]').forEach(input => {
             input.closest('.task-check').classList.toggle(
@@ -136,27 +141,39 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    document.getElementById('save-session').addEventListener('click', () => {
+    document.getElementById('save-session').addEventListener('click', async () => {
+        const saveBtn = document.getElementById('save-session');
         const pct = Math.round(
             completed.size / (c.tasks.length || 1) * 100
         );
 
-        LevelUpProgression.updateEnrollment(c.id, {
-            completedTasks: [...completed],
-            progress: pct,
-            status: 'in-progress'
-        });
+        saveBtn.disabled = true;
 
-        const notes = LS.get('sessionNotes', {});
-        notes[`${user.id}:${c.id}`] = noteInput.value;
+        try {
+            LevelUpProgression.updateEnrollment(c.id, {
+                completedTasks: [...completed],
+                progress: pct,
+                status: 'in-progress'
+            });
 
-        LS.set('sessionNotes', notes);
+            if (noteInput.value.trim() !== '') {
+                await LevelUpProgression.saveSessionNoteToDB(c.id, noteInput.value, 1);
+            } else {
+                const notes = LS.get('sessionNotes', {});
+                notes[`${user.id}:${c.id}`] = '';
+                LS.set('sessionNotes', notes);
+            }
 
-        LevelUpUI.toast('Session progress saved.');
-        refresh();
+            LevelUpUI.toast('Session progress & note saved to database.');
+            refresh();
+        } catch (err) {
+            LevelUpUI.toast(err.message || 'Failed to save session note.', 'error');
+        } finally {
+            saveBtn.disabled = false;
+        }
     });
 
-    document.getElementById('go-submit').addEventListener('click', e => {
+    document.getElementById('go-submit').addEventListener('click', async e => {
         if (completed.size < c.tasks.length) {
             e.preventDefault();
 
@@ -168,16 +185,23 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        e.preventDefault();
+
         LevelUpProgression.updateEnrollment(c.id, {
             completedTasks: [...completed],
             progress: 100,
             status: 'in-progress'
         });
 
-        const notes = LS.get('sessionNotes', {});
-        notes[`${user.id}:${c.id}`] = noteInput.value;
+        try {
+            if (noteInput.value.trim() !== '') {
+                await LevelUpProgression.saveSessionNoteToDB(c.id, noteInput.value, 1);
+            }
+        } catch (err) {
+            console.warn('[Session] Gagal menyimpan note sebelum submit:', err);
+        }
 
-        LS.set('sessionNotes', notes);
+        location.href = `index.php?page=proof-submission&id=${c.id}`;
     });
 
     refresh();
