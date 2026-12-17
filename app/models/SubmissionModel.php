@@ -86,7 +86,9 @@ class SubmissionModel {
                 return [
                     'ok' => false,
                     'status' => 409,
-                    'message' => 'Selesaikan seluruh checklist challenge sebelum mengirim bukti.'
+                    'message' => (isset($enrollment) && is_array($enrollment) && ($enrollment['status'] ?? '') === 'completed')
+                    ? 'Challenge ini sudah selesai dan disetujui, tidak bisa dikirim lagi.'
+                    : 'Selesaikan seluruh checklist challenge sebelum mengirim bukti.'
                 ];
             }
 
