@@ -126,7 +126,17 @@ class EnrollmentModel {
             ':challenge_id' => $challengeId
         ];
 
-        if (isset($cols['progress']) && array_key_exists('progress', $patch)) {
+        // Enrollment yang sudah completed (hasil approve admin) tidak boleh diturunkan
+        $isCompleted = false;
+        if (isset($cols['status'])) {
+            $cur = $this->db->prepare(
+                'SELECT status FROM enrollments WHERE user_id = :user_id AND challenge_id = :challenge_id'
+            );
+            $cur->execute([':user_id' => $userId, ':challenge_id' => $challengeId]);
+            $isCompleted = $cur->fetchColumn() === 'completed';
+        }
+
+        if (!$isCompleted && isset($cols['progress']) && array_key_exists('progress', $patch)) {
             $sets[] = 'progress = :progress';
             $params[':progress'] = max(0, min(100, (int) $patch['progress']));
         }
@@ -137,7 +147,7 @@ class EnrollmentModel {
             $params[':completed_tasks'] = json_encode(array_values($tasks));
         }
 
-        if (isset($cols['status']) && !empty($patch['status'])) {
+        if (!$isCompleted && isset($cols['status']) && !empty($patch['status'])) {
             $type = strtolower($cols['status']['Type'] ?? '');
             $statusVal = $patch['status'];
             if ($statusVal === 'in-progress' && strpos($type, 'in-progress') === false && strpos($type, 'active') !== false) {
