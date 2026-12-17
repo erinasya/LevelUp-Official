@@ -53,8 +53,9 @@ document.addEventListener('DOMContentLoaded', () => {
         `<div class="row"><div class="icon-tile">✦</div><div><strong>${c.xp} XP</strong><p class="small">XP is awarded when a submission is approved.</p></div></div>${c.prerequisite ? `<div class="notice warning" style="margin-top:12px">Prerequisite: ${LevelUpData.challengeById(c.prerequisite)?.title || c.prerequisite}</div>` : '<div class="notice success" style="margin-top:12px">No prerequisite required.</div>'}`;
 
     const link = document.getElementById('detail-bottom-cta');
+    const sessionUrl = `index.php?page=challenge-session&id=${encodeURIComponent(c.id)}`;
 
-    location.href = `index.php?page=challenge-session&id=${encodeURIComponent(c.id)}`;
+    link.href = sessionUrl;
     link.textContent = enroll ? 'Continue Session ↗' : 'Start Session ↗';
     link.classList.toggle('hidden', locked || isDone);
 
@@ -63,7 +64,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (e) {
             LevelUpUI.toast('Successfully joined the challenge.');
-            location.href = `challenge-session.html?id=${c.id}`;
+            location.href = sessionUrl;
         }
     });
 
